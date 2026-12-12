@@ -129,6 +129,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'PINE',
       inset: 0.1,
     },
+    sheet: {
+      src: '/sprites/pinetree.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 32,
+    },
   },
   snow_pine: {
     id: 'snow_pine',
