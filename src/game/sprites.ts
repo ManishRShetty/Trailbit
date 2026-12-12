@@ -256,6 +256,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'RCK',
       inset: 0.2,
     },
+    sheet: {
+      src: '/sprites/rock.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   driftwood: {
     id: 'driftwood',

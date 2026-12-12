@@ -839,18 +839,30 @@ export function GameView() {
 
                 if (tile.prop) {
                   const propKey = tile.prop;
-                  renderables.push({
-                    sortY: tile.y + 0.9,
-                    draw: () =>
-                      drawSprite(
-                        ctx,
-                        propKey,
-                        sx,
-                        sy,
-                        TILE_PX,
-                        showLabelsRef.current
-                      ),
-                  });
+                  if (!tile.solid) {
+                    // Walk-over ground decals (flowers, mushrooms) draw under player & animals
+                    drawSprite(
+                      ctx,
+                      propKey,
+                      sx,
+                      sy,
+                      TILE_PX,
+                      showLabelsRef.current
+                    );
+                  } else {
+                    renderables.push({
+                      sortY: tile.y + 0.9,
+                      draw: () =>
+                        drawSprite(
+                          ctx,
+                          propKey,
+                          sx,
+                          sy,
+                          TILE_PX,
+                          showLabelsRef.current
+                        ),
+                    });
+                  }
                 }
                 if (tile.structure) {
                   const structKey = tile.structure;
