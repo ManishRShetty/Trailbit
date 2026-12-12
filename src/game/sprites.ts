@@ -61,6 +61,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     id: 'sand',
     gridSize: 16,
     placeholder: { bg: '#fde68a', border: '#fcd34d' },
+    sheet: {
+      src: '/sprites/sand.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   grass: {
     id: 'grass',
@@ -180,6 +187,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'FLW',
       inset: 0.25,
     },
+    sheet: {
+      src: '/sprites/flower_patch.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   berry_bush: {
     id: 'berry_bush',
@@ -191,6 +205,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'BRY',
       inset: 0.16,
     },
+    sheet: {
+      src: '/sprites/berry_bush.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   mushroom: {
     id: 'mushroom',
@@ -201,6 +222,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'MSH',
       inset: 0.26,
     },
+    sheet: {
+      src: '/sprites/mushroom.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   cactus: {
     id: 'cactus',
@@ -210,6 +238,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       border: '#14532d',
       label: 'CAC',
       inset: 0.18,
+    },
+    sheet: {
+      src: '/sprites/cactus.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
     },
   },
   rock: {
@@ -230,6 +265,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       border: '#451a03',
       label: 'LOG',
       inset: 0.22,
+    },
+    sheet: {
+      src: '/sprites/driftwood.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
     },
   },
 
