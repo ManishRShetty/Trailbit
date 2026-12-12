@@ -16,6 +16,7 @@ import { updateEcosystem } from '@/game/ecology';
 import { pickLoreForTile } from '@/game/lore';
 import {
   drawAnimalOverlays,
+  drawPlayerSprite,
   drawSprite,
   drawSwimRipple,
   drawToolSwing,
@@ -711,7 +712,8 @@ export function GameView() {
         const playerInWater =
           underPlayer.tile === 'water' || underPlayer.tile === 'deep_water';
 
-        if (dx !== 0 || dy !== 0) {
+        const isMoving = dx !== 0 || dy !== 0;
+        if (isMoving) {
           const len = Math.hypot(dx, dy);
           dx /= len;
           dy /= len;
@@ -917,7 +919,20 @@ export function GameView() {
               if (playerInWater) {
                 drawSwimRipple(ctx, px, py, TILE_PX, timeSec);
               }
-              drawSprite(ctx, 'player', px, py, TILE_PX, showLabelsRef.current);
+              drawPlayerSprite(
+                ctx,
+                px,
+                py,
+                TILE_PX,
+                {
+                  facing: playerRef.current.facing,
+                  moving: isMoving,
+                  swimming: playerInWater,
+                  swinging: slashAnimRef.current.active,
+                  timeSec,
+                },
+                showLabelsRef.current
+              );
               if (slashAnimRef.current.active) {
                 const swingColor =
                   slashAnimRef.current.tool === 'axe'

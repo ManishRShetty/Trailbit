@@ -753,3 +753,72 @@ export function drawToolSwing(
   ctx.stroke();
   ctx.restore();
 }
+
+export interface PlayerAnimState {
+  facing: 'up' | 'down' | 'left' | 'right';
+  moving: boolean;
+  swimming: boolean;
+  swinging: boolean;
+  timeSec: number;
+}
+
+/**
+ * Draws the animated 16-bit player from /sprites/player.png (4x4 grid, e.g. 128x128 -> 32x32 frames).
+ * Row 0: Down | Row 1: Up | Row 2: Left (mirrored for Right) | Row 3: Swing Down, Swing Left, Swim 1, Swim 2
+ */
+export function drawPlayerSprite(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  anim: PlayerAnimState,
+  showLabels = true
+): void {
+  const img = getOrLoadImage('/sprites/player.png');
+  if (!img) {
+    drawSprite(ctx, 'player', px, py, tileSizePx, showLabels);
+    return;
+  }
+
+  const frameW = Math.floor(img.naturalWidth / 4) || 32;
+  const frameH = Math.floor(img.naturalHeight / 4) || 32;
+
+  let col = 0;
+  let row = 0;
+  let flipX = false;
+
+  if (anim.swimming) {
+    row = 3;
+    col = Math.floor(anim.timeSec * 3.5) % 2 === 0 ? 2 : 3;
+    flipX = anim.facing === 'right';
+  } else if (anim.swinging) {
+    row = 3;
+    if (anim.facing === 'down' || anim.facing === 'up') {
+      col = 0;
+    } else {
+      col = 1;
+      flipX = anim.facing === 'right';
+    }
+  } else {
+    if (anim.facing === 'down') row = 0;
+    else if (anim.facing === 'up') row = 1;
+    else {
+      row = 2;
+      flipX = anim.facing === 'right';
+    }
+    col = anim.moving ? Math.floor(anim.timeSec * 8) % 4 : 0;
+  }
+
+  const sx = col * frameW;
+  const sy = row * frameH;
+
+  ctx.save();
+  if (flipX) {
+    ctx.translate(px + tileSizePx, py);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, tileSizePx, tileSizePx);
+  } else {
+    ctx.drawImage(img, sx, sy, frameW, frameH, px, py, tileSizePx, tileSizePx);
+  }
+  ctx.restore();
+}
