@@ -367,7 +367,7 @@ export class InfiniteWorldGenerator {
     const chunk: Chunk = { cx, cy, key, tiles, entities };
     this.chunkCache.set(key, chunk);
 
-    if (this.chunkCache.size > 256) {
+    if (this.chunkCache.size > 512) {
       const firstKey = this.chunkCache.keys().next().value;
       if (firstKey) this.chunkCache.delete(firstKey);
     }

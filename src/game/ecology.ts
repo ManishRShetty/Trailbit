@@ -79,6 +79,11 @@ export function updateEcosystem(
       if (ent.tamed || ent.isBoss) continue;
       ent.respawnTimer -= dt;
       if (ent.respawnTimer <= 0) {
+        const distFromPlayer = Math.hypot(
+          ent.homeX - ctx.playerX,
+          ent.homeY - ctx.playerY
+        );
+        if (distFromPlayer < 12) continue;
         const stats = getCritterStats(ent.kind as CritterId);
         ent.alive = true;
         ent.hp = stats.maxHp;

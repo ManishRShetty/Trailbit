@@ -756,22 +756,32 @@ export function GameView() {
         const minCy = Math.floor(minTileY / CHUNK_SIZE);
         const maxCy = Math.floor(maxTileY / CHUNK_SIZE);
 
+        const simEntities: WorldEntity[] = [...tamedCompanionsRef.current];
+        if (activeHunterRef.current?.alive) {
+          simEntities.push(activeHunterRef.current);
+        }
+        const visibleChunks = [];
         const visibleEntities: WorldEntity[] = [...tamedCompanionsRef.current];
         if (activeHunterRef.current?.alive) {
           visibleEntities.push(activeHunterRef.current);
         }
-        const visibleChunks = [];
-        for (let cy = minCy; cy <= maxCy; cy++) {
-          for (let cx = minCx; cx <= maxCx; cx++) {
+
+        // Pre-load & simulate 1 extra chunk ring around the viewport so animals
+        // are already roaming before they enter your screen
+        for (let cy = minCy - 1; cy <= maxCy + 1; cy++) {
+          for (let cx = minCx - 1; cx <= maxCx + 1; cx++) {
             const chunk = gen.getChunk(cx, cy);
-            visibleChunks.push(chunk);
-            for (const ent of chunk.entities) {
-              visibleEntities.push(ent);
+            const inView =
+              cx >= minCx && cx <= maxCx && cy >= minCy && cy <= maxCy;
+            if (inView) {
+              visibleChunks.push(chunk);
+              visibleEntities.push(...chunk.entities);
             }
+            simEntities.push(...chunk.entities);
           }
         }
 
-        updateEcosystem(visibleEntities, gen, dt, {
+        updateEcosystem(simEntities, gen, dt, {
           mode: modeRef.current,
           playerX: playerRef.current.x,
           playerY: playerRef.current.y,
