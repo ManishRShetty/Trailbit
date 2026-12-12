@@ -1,0 +1,95 @@
+export type BiomeId =
+  | 'ocean'
+  | 'beach'
+  | 'meadow'
+  | 'forest'
+  | 'desert'
+  | 'snowy_woods';
+
+export type TileId =
+  | 'deep_water'
+  | 'water'
+  | 'sand'
+  | 'grass'
+  | 'lush_grass'
+  | 'forest_floor'
+  | 'desert_sand'
+  | 'snow'
+  | 'ice'
+  | 'stone_path';
+
+export type PropId =
+  | 'oak_tree'
+  | 'pine_tree'
+  | 'snow_pine'
+  | 'flower_patch'
+  | 'berry_bush'
+  | 'mushroom'
+  | 'cactus'
+  | 'rock'
+  | 'driftwood';
+
+export type StructureId =
+  | 'cozy_cabin'
+  | 'campfire'
+  | 'ancient_ruins'
+  | 'forest_shrine'
+  | 'desert_oasis_well';
+
+export type CritterId =
+  | 'bunny'
+  | 'fox'
+  | 'deer'
+  | 'crab'
+  | 'snow_owl'
+  | 'desert_lizard';
+
+export type DiscoveryCategory = 'biome' | 'structure' | 'critter';
+
+export interface WorldTile {
+  x: number;
+  y: number;
+  biome: BiomeId;
+  tile: TileId;
+  prop: PropId | null;
+  structure: StructureId | null;
+  solid: boolean;
+}
+
+export interface WorldEntity {
+  id: string;
+  kind: CritterId;
+  name: string;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  vx: number;
+  vy: number;
+  facing: 'up' | 'down' | 'left' | 'right';
+  moveTimer: number;
+  pauseTimer: number;
+}
+
+export interface Chunk {
+  cx: number;
+  cy: number;
+  key: string;
+  tiles: WorldTile[]; // length = CHUNK_SIZE * CHUNK_SIZE
+  entities: WorldEntity[];
+}
+
+export interface DiscoveryEntry {
+  id: string;
+  category: DiscoveryCategory;
+  name: string;
+  description: string;
+  discoveredAt: number;
+}
+
+export interface SaveState {
+  seed: string;
+  playerX: number;
+  playerY: number;
+  discoveries: Record<string, DiscoveryEntry>;
+}
