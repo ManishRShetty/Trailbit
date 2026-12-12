@@ -38,11 +38,33 @@ export type StructureId =
 
 export type CritterId =
   | 'bunny'
+  | 'sheep'
+  | 'duck'
+  | 'snake'
+  | 'mongoose'
+  | 'eagle'
   | 'fox'
   | 'deer'
+  | 'tiger'
+  | 'boar'
   | 'crab'
+  | 'turtle'
+  | 'seagull'
+  | 'desert_lizard'
+  | 'camel'
+  | 'scorpion'
   | 'snow_owl'
-  | 'desert_lizard';
+  | 'arctic_fox'
+  | 'wolf'
+  | 'penguin';
+
+export type AnimalBehaviorState =
+  | 'idle'
+  | 'wander'
+  | 'ambush'
+  | 'chase'
+  | 'flee'
+  | 'rest';
 
 export type DiscoveryCategory = 'biome' | 'structure' | 'critter';
 
@@ -67,8 +89,11 @@ export interface WorldEntity {
   vx: number;
   vy: number;
   facing: 'up' | 'down' | 'left' | 'right';
-  moveTimer: number;
-  pauseTimer: number;
+  state: AnimalBehaviorState;
+  stateTimer: number;
+  targetEntityId?: string;
+  alive: boolean;
+  respawnTimer: number;
 }
 
 export interface Chunk {

@@ -1,4 +1,4 @@
-import { CritterId, PropId, StructureId, TileId } from './types';
+import { AnimalBehaviorState, CritterId, PropId, StructureId, TileId } from './types';
 
 export type SpriteKey =
   | TileId
@@ -11,6 +11,7 @@ export interface PlaceholderStyle {
   bg: string;
   border?: string;
   accent?: string;
+  trunkColor?: string;
   label?: string;
   /** Render inset ratio (0 = full tile, 0.15 = smaller box inside tile) */
   inset?: number;
@@ -28,6 +29,8 @@ export interface SpriteSheetRef {
 export interface SpriteDescriptor {
   id: SpriteKey;
   gridSize: 16 | 32;
+  /** Height in tiles (1 = standard, 2 = 2 blocks tall like trees) */
+  tileHeight?: number;
   placeholder: PlaceholderStyle;
   /** Fill this in later when you add 16-bit PNG sprite sheets! */
   sheet?: SpriteSheetRef;
@@ -86,38 +89,42 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     placeholder: { bg: '#d6d3d1', border: '#a8a29e' },
   },
 
-  // Props (16x16)
+  // Props (Trees are 2 blocks tall!)
   oak_tree: {
     id: 'oak_tree',
     gridSize: 16,
+    tileHeight: 2,
     placeholder: {
       bg: '#15803d',
       border: '#14532d',
-      accent: '#78350f',
+      trunkColor: '#78350f',
       label: 'OAK',
-      inset: 0.1,
+      inset: 0.08,
     },
   },
   pine_tree: {
     id: 'pine_tree',
     gridSize: 16,
+    tileHeight: 2,
     placeholder: {
       bg: '#166534',
       border: '#052e16',
-      accent: '#713f12',
+      trunkColor: '#713f12',
       label: 'PINE',
-      inset: 0.12,
+      inset: 0.1,
     },
   },
   snow_pine: {
     id: 'snow_pine',
     gridSize: 16,
+    tileHeight: 2,
     placeholder: {
       bg: '#0f766e',
       border: '#f8fafc',
+      trunkColor: '#57534e',
       accent: '#e2e8f0',
       label: 'SPINE',
-      inset: 0.12,
+      inset: 0.1,
     },
   },
   flower_patch: {
@@ -182,10 +189,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     },
   },
 
-  // Structures (32x32 logical / rendered slightly larger)
+  // Structures
   cozy_cabin: {
     id: 'cozy_cabin',
     gridSize: 32,
+    tileHeight: 2,
     placeholder: {
       bg: '#b45309',
       border: '#451a03',
@@ -208,6 +216,7 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
   ancient_ruins: {
     id: 'ancient_ruins',
     gridSize: 32,
+    tileHeight: 2,
     placeholder: {
       bg: '#94a3b8',
       border: '#334155',
@@ -239,66 +248,106 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     },
   },
 
-  // Critters & Player (16x16)
+  // Animals & Player (16x16)
   bunny: {
     id: 'bunny',
     gridSize: 16,
-    placeholder: {
-      bg: '#fdf2f8',
-      border: '#ec4899',
-      label: 'BNY',
-      inset: 0.22,
-    },
+    placeholder: { bg: '#fdf2f8', border: '#ec4899', label: 'BNY', inset: 0.24 },
+  },
+  sheep: {
+    id: 'sheep',
+    gridSize: 16,
+    placeholder: { bg: '#f8fafc', border: '#94a3b8', accent: '#334155', label: 'SHP', inset: 0.16 },
+  },
+  duck: {
+    id: 'duck',
+    gridSize: 16,
+    placeholder: { bg: '#fde047', border: '#ca8a04', accent: '#f97316', label: 'DCK', inset: 0.24 },
+  },
+  snake: {
+    id: 'snake',
+    gridSize: 16,
+    placeholder: { bg: '#65a30d', border: '#365314', accent: '#facc15', label: 'SNK', inset: 0.24 },
+  },
+  mongoose: {
+    id: 'mongoose',
+    gridSize: 16,
+    placeholder: { bg: '#a8a29e', border: '#44403c', accent: '#ef4444', label: 'MNG', inset: 0.2 },
+  },
+  eagle: {
+    id: 'eagle',
+    gridSize: 16,
+    placeholder: { bg: '#78350f', border: '#fef3c7', accent: '#f59e0b', label: 'EGL', inset: 0.16 },
   },
   fox: {
     id: 'fox',
     gridSize: 16,
-    placeholder: {
-      bg: '#ea580c',
-      border: '#7c2d12',
-      label: 'FOX',
-      inset: 0.2,
-    },
+    placeholder: { bg: '#ea580c', border: '#7c2d12', label: 'FOX', inset: 0.2 },
   },
   deer: {
     id: 'deer',
     gridSize: 16,
-    placeholder: {
-      bg: '#a16207',
-      border: '#422006',
-      label: 'DER',
-      inset: 0.16,
-    },
+    placeholder: { bg: '#a16207', border: '#422006', label: 'DER', inset: 0.16 },
+  },
+  tiger: {
+    id: 'tiger',
+    gridSize: 16,
+    placeholder: { bg: '#f97316', border: '#1c1917', accent: '#1c1917', label: 'TGR', inset: 0.12 },
+  },
+  boar: {
+    id: 'boar',
+    gridSize: 16,
+    placeholder: { bg: '#57534e', border: '#292524', accent: '#fde68a', label: 'BOR', inset: 0.18 },
   },
   crab: {
     id: 'crab',
     gridSize: 16,
-    placeholder: {
-      bg: '#dc2626',
-      border: '#7f1d1d',
-      label: 'CRB',
-      inset: 0.24,
-    },
+    placeholder: { bg: '#dc2626', border: '#7f1d1d', label: 'CRB', inset: 0.24 },
   },
-  snow_owl: {
-    id: 'snow_owl',
+  turtle: {
+    id: 'turtle',
     gridSize: 16,
-    placeholder: {
-      bg: '#f8fafc',
-      border: '#64748b',
-      label: 'OWL',
-      inset: 0.22,
-    },
+    placeholder: { bg: '#15803d', border: '#14532d', accent: '#86efac', label: 'TRT', inset: 0.18 },
+  },
+  seagull: {
+    id: 'seagull',
+    gridSize: 16,
+    placeholder: { bg: '#f1f5f9', border: '#64748b', accent: '#f59e0b', label: 'GUL', inset: 0.2 },
   },
   desert_lizard: {
     id: 'desert_lizard',
     gridSize: 16,
-    placeholder: {
-      bg: '#84cc16',
-      border: '#3f6212',
-      label: 'LZD',
-      inset: 0.24,
-    },
+    placeholder: { bg: '#84cc16', border: '#3f6212', label: 'LZD', inset: 0.24 },
+  },
+  camel: {
+    id: 'camel',
+    gridSize: 16,
+    placeholder: { bg: '#d97706', border: '#78350f', label: 'CML', inset: 0.14 },
+  },
+  scorpion: {
+    id: 'scorpion',
+    gridSize: 16,
+    placeholder: { bg: '#7c2d12', border: '#1c1917', accent: '#ef4444', label: 'SCR', inset: 0.24 },
+  },
+  snow_owl: {
+    id: 'snow_owl',
+    gridSize: 16,
+    placeholder: { bg: '#f8fafc', border: '#64748b', label: 'OWL', inset: 0.22 },
+  },
+  arctic_fox: {
+    id: 'arctic_fox',
+    gridSize: 16,
+    placeholder: { bg: '#e2e8f0', border: '#94a3b8', label: 'AFX', inset: 0.2 },
+  },
+  wolf: {
+    id: 'wolf',
+    gridSize: 16,
+    placeholder: { bg: '#64748b', border: '#1e293b', accent: '#e2e8f0', label: 'WLF', inset: 0.16 },
+  },
+  penguin: {
+    id: 'penguin',
+    gridSize: 16,
+    placeholder: { bg: '#0f172a', border: '#f8fafc', accent: '#fb923c', label: 'PNG', inset: 0.22 },
   },
   player: {
     id: 'player',
@@ -328,6 +377,7 @@ function getOrLoadImage(src: string): HTMLImageElement | null {
 
 /**
  * Draws either the configured PNG sprite slice or the crisp rectangular placeholder.
+ * Multi-tile-tall sprites (e.g. 2-block-tall trees) anchor at the bottom tile (px, py).
  */
 export function drawSprite(
   ctx: CanvasRenderingContext2D,
@@ -340,6 +390,10 @@ export function drawSprite(
   const desc = SPRITE_REGISTRY[key];
   if (!desc) return;
 
+  const heightTiles = desc.tileHeight ?? 1;
+  const drawTopY = py - (heightTiles - 1) * tileSizePx;
+  const totalHeightPx = tileSizePx * heightTiles;
+
   if (desc.sheet) {
     const img = getOrLoadImage(desc.sheet.src);
     if (img) {
@@ -350,35 +404,68 @@ export function drawSprite(
         desc.sheet.sw,
         desc.sheet.sh,
         px,
-        py,
+        drawTopY,
         tileSizePx,
-        tileSizePx
+        totalHeightPx
       );
       return;
     }
   }
 
-  const { bg, border, accent, label, inset = 0 } = desc.placeholder;
+  const { bg, border, accent, trunkColor, label, inset = 0 } = desc.placeholder;
   const pad = Math.floor(tileSizePx * inset);
   const x = Math.floor(px + pad);
-  const y = Math.floor(py + pad);
-  const size = Math.max(4, Math.floor(tileSizePx - pad * 2));
+  const w = Math.max(4, Math.floor(tileSizePx - pad * 2));
+
+  if (heightTiles >= 2 && trunkColor) {
+    // 2-block-tall tree placeholder: trunk in bottom tile + taller canopy above
+    const trunkW = Math.max(6, Math.floor(w * 0.36));
+    const trunkX = Math.floor(px + tileSizePx / 2 - trunkW / 2);
+    const trunkY = Math.floor(py + tileSizePx * 0.28);
+    const trunkH = Math.floor(tileSizePx * 0.68);
+
+    ctx.fillStyle = trunkColor;
+    ctx.fillRect(trunkX, trunkY, trunkW, trunkH);
+
+    const canopyY = Math.floor(drawTopY + pad);
+    const canopyH = Math.floor(totalHeightPx * 0.68);
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, canopyY, w, canopyH);
+
+    if (border) {
+      ctx.strokeStyle = border;
+      ctx.lineWidth = Math.max(1, Math.floor(tileSizePx / 24));
+      ctx.strokeRect(x + 0.5, canopyY + 0.5, w - 1, canopyH - 1);
+    }
+
+    if (showLabels && label && tileSizePx >= 28) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `bold ${Math.max(8, Math.floor(tileSizePx * 0.22))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, canopyY + canopyH / 2);
+    }
+    return;
+  }
+
+  const y = Math.floor(drawTopY + pad);
+  const h = Math.max(4, Math.floor(totalHeightPx - pad * 2));
 
   ctx.fillStyle = bg;
-  ctx.fillRect(x, y, size, size);
+  ctx.fillRect(x, y, w, h);
 
   if (border) {
     ctx.strokeStyle = border;
     ctx.lineWidth = Math.max(1, Math.floor(tileSizePx / 24));
-    ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
 
   if (accent) {
-    const dotSize = Math.max(3, Math.floor(size * 0.26));
+    const dotSize = Math.max(3, Math.floor(w * 0.26));
     ctx.fillStyle = accent;
     ctx.fillRect(
-      x + Math.floor(size / 2 - dotSize / 2),
-      y + Math.floor(size * 0.18),
+      x + Math.floor(w / 2 - dotSize / 2),
+      y + Math.floor(h * 0.18),
       dotSize,
       dotSize
     );
@@ -389,6 +476,59 @@ export function drawSprite(
     ctx.font = `bold ${Math.max(8, Math.floor(tileSizePx * 0.22))}px monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + size / 2, y + size * 0.65);
+    ctx.fillText(label, x + w / 2, y + h * 0.65);
   }
+}
+
+export function drawSwimRipple(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  timeSec: number
+): void {
+  const cx = px + tileSizePx / 2;
+  const cy = py + tileSizePx * 0.72;
+  const pulse = (Math.sin(timeSec * 5) + 1) * 0.5;
+  const rx = tileSizePx * (0.34 + pulse * 0.08);
+  const ry = tileSizePx * (0.14 + pulse * 0.04);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawAnimalStateBadge(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  state: AnimalBehaviorState
+): void {
+  if (state !== 'ambush' && state !== 'chase' && state !== 'flee') return;
+
+  const text =
+    state === 'ambush' ? 'AMBUSH' : state === 'chase' ? 'HUNT' : 'FLEE';
+  const color =
+    state === 'ambush'
+      ? '#f59e0b'
+      : state === 'chase'
+      ? '#ef4444'
+      : '#38bdf8';
+
+  ctx.save();
+  ctx.font = 'bold 9px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  const tw = ctx.measureText(text).width + 6;
+  const cx = px + tileSizePx / 2;
+  ctx.fillRect(cx - tw / 2, py - 12, tw, 11);
+  ctx.fillStyle = color;
+  ctx.fillText(text, cx, py - 2);
+  ctx.restore();
 }

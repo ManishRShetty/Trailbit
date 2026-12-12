@@ -124,10 +124,10 @@ export function DiscoveryLogModal({
           </div>
         </section>
 
-        {/* Critters */}
+        {/* Wildlife & Animals */}
         <section>
           <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-sky-400">
-            Critters
+            Wildlife &amp; Animals ({allCritters.length})
           </h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {allCritters.map(([id, c]) => {
@@ -141,13 +141,25 @@ export function DiscoveryLogModal({
                       : 'border-white/5 bg-slate-950/50 opacity-60'
                   }`}
                 >
-                  <div className="text-sm font-semibold">
-                    {unlocked ? c.name : '???'}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold">
+                      {unlocked ? c.name : '???'}
+                    </span>
+                    {unlocked && c.ambushPredator && (
+                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                        Ambush
+                      </span>
+                    )}
+                    {unlocked && c.hunts.length > 0 && (
+                      <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
+                        Hunts {c.hunts.map((h) => CRITTER_CATALOG[h].name).join(', ')}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-slate-400">
                     {unlocked
                       ? c.description
-                      : 'Approach and greet wandering critters.'}
+                      : 'Approach and greet wild animals.'}
                   </p>
                 </div>
               );

@@ -37,9 +37,10 @@ function pickGroundTile(
 ): { tile: TileId; solid: boolean } {
   switch (biome) {
     case 'ocean':
+      // Water is swimmable (not solid)
       return elevation < 0.25
-        ? { tile: 'deep_water', solid: true }
-        : { tile: 'water', solid: true };
+        ? { tile: 'deep_water', solid: false }
+        : { tile: 'water', solid: false };
     case 'beach':
       return { tile: 'sand', solid: false };
     case 'meadow':
@@ -78,22 +79,22 @@ function pickProp(
       if (r1 < 0.165) return { prop: 'rock', solid: true };
       return { prop: null, solid: false };
     case 'forest':
-      if (r1 < 0.19) {
+      if (r1 < 0.18) {
         return r2 > 0.45
           ? { prop: 'oak_tree', solid: true }
           : { prop: 'pine_tree', solid: true };
       }
-      if (r1 < 0.24) return { prop: 'berry_bush', solid: true };
-      if (r1 < 0.28) return { prop: 'mushroom', solid: false };
-      if (r1 < 0.30) return { prop: 'rock', solid: true };
+      if (r1 < 0.23) return { prop: 'berry_bush', solid: true };
+      if (r1 < 0.27) return { prop: 'mushroom', solid: false };
+      if (r1 < 0.29) return { prop: 'rock', solid: true };
       return { prop: null, solid: false };
     case 'desert':
       if (r1 < 0.045) return { prop: 'cactus', solid: true };
       if (r1 < 0.075) return { prop: 'rock', solid: true };
       return { prop: null, solid: false };
     case 'snowy_woods':
-      if (r1 < 0.16) return { prop: 'snow_pine', solid: true };
-      if (r1 < 0.19) return { prop: 'rock', solid: true };
+      if (r1 < 0.15) return { prop: 'snow_pine', solid: true };
+      if (r1 < 0.18) return { prop: 'rock', solid: true };
       return { prop: null, solid: false };
   }
 }
@@ -115,21 +116,19 @@ function pickStructureForBiome(biome: BiomeId, roll: number): StructureId | null
   }
 }
 
-function pickCritterForBiome(biome: BiomeId, roll: number): CritterId | null {
-  switch (biome) {
-    case 'meadow':
-      return roll < 0.7 ? 'bunny' : 'fox';
-    case 'forest':
-      return roll < 0.5 ? 'fox' : 'deer';
-    case 'beach':
-      return 'crab';
-    case 'desert':
-      return 'desert_lizard';
-    case 'snowy_woods':
-      return 'snow_owl';
-    case 'ocean':
-      return null;
-  }
+const BIOME_ANIMALS: Record<BiomeId, CritterId[]> = {
+  meadow: ['bunny', 'sheep', 'duck', 'snake', 'mongoose', 'eagle'],
+  forest: ['fox', 'deer', 'boar', 'tiger', 'snake', 'eagle'],
+  beach: ['crab', 'turtle', 'seagull', 'duck'],
+  desert: ['desert_lizard', 'camel', 'scorpion', 'snake', 'mongoose', 'eagle'],
+  snowy_woods: ['snow_owl', 'arctic_fox', 'wolf', 'penguin'],
+  ocean: ['turtle', 'seagull', 'duck'],
+};
+
+function pickCritterForBiome(biome: BiomeId, roll: number): CritterId {
+  const pool = BIOME_ANIMALS[biome];
+  const idx = Math.min(pool.length - 1, Math.floor(roll * pool.length));
+  return pool[idx];
 }
 
 export class InfiniteWorldGenerator {
@@ -192,7 +191,6 @@ export class InfiniteWorldGenerator {
       }
     }
 
-    // Deterministic chunk-level RNG for structures and critters
     const chunkRng = mulberry32(
       (this.seedNum ^ Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) >>> 0
     );
@@ -208,7 +206,6 @@ export class InfiniteWorldGenerator {
         center.structure = struct;
         center.solid = struct !== 'campfire';
 
-        // Clear adjacent tiles around the structure so player can walk up to it
         const neighbors = [
           [lx - 1, ly],
           [lx + 1, ly],
@@ -228,38 +225,41 @@ export class InfiniteWorldGenerator {
       }
     }
 
-    // Spawn 0-2 wandering critters on walkable tiles
+    // Spawn 1-3 animals per chunk so ecosystems & predator/prey interactions happen naturally
     const entities: WorldEntity[] = [];
-    const critterCount = chunkRng() < 0.55 ? (chunkRng() < 0.35 ? 2 : 1) : 0;
-    for (let i = 0; i < critterCount; i++) {
+    const animalCount = 1 + Math.floor(chunkRng() * 3);
+    for (let i = 0; i < animalCount; i++) {
       const lx = 2 + Math.floor(chunkRng() * (CHUNK_SIZE - 4));
       const ly = 2 + Math.floor(chunkRng() * (CHUNK_SIZE - 4));
       const tile = tiles[ly * CHUNK_SIZE + lx];
-      if (!tile.solid && tile.biome !== 'ocean') {
+      if (!tile.solid) {
         const kind = pickCritterForBiome(tile.biome, chunkRng());
-        if (kind) {
-          entities.push({
-            id: `${key}:${i}`,
-            kind,
-            name: CRITTER_CATALOG[kind].name,
-            x: tile.x + 0.5,
-            y: tile.y + 0.5,
-            homeX: tile.x + 0.5,
-            homeY: tile.y + 0.5,
-            vx: 0,
-            vy: 0,
-            facing: 'down',
-            moveTimer: chunkRng() * 1.5,
-            pauseTimer: 0.5 + chunkRng() * 2,
-          });
+        const def = CRITTER_CATALOG[kind];
+        if (tile.biome === 'ocean' && !def.canSwim && !def.canFly) {
+          continue;
         }
+        entities.push({
+          id: `${key}:${i}`,
+          kind,
+          name: def.name,
+          x: tile.x + 0.5,
+          y: tile.y + 0.5,
+          homeX: tile.x + 0.5,
+          homeY: tile.y + 0.5,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'idle',
+          stateTimer: 0.4 + chunkRng() * 1.5,
+          alive: true,
+          respawnTimer: 0,
+        });
       }
     }
 
     const chunk: Chunk = { cx, cy, key, tiles, entities };
     this.chunkCache.set(key, chunk);
 
-    // Keep cache bounded for long exploration sessions
     if (this.chunkCache.size > 256) {
       const firstKey = this.chunkCache.keys().next().value;
       if (firstKey) this.chunkCache.delete(firstKey);
@@ -274,7 +274,7 @@ export class InfiniteWorldGenerator {
     return chunk.tiles[ly * CHUNK_SIZE + lx];
   }
 
-  /** Find a safe walkable tile near (0, 0) for initial player spawn. */
+  /** Find a safe dry walkable tile near (0, 0) for initial player spawn. */
   findSafeSpawn(): { x: number; y: number } {
     for (let radius = 0; radius < 48; radius++) {
       for (let dy = -radius; dy <= radius; dy++) {

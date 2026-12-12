@@ -6,7 +6,12 @@ import {
   CRITTER_CATALOG,
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
-import { drawSprite } from '@/game/sprites';
+import {
+  drawAnimalStateBadge,
+  drawSprite,
+  drawSwimRipple,
+} from '@/game/sprites';
+import { updateEcosystem } from '@/game/ecology';
 import { loadSaveState, saveGameState } from '@/game/storage';
 import { BiomeId, DiscoveryEntry, WorldEntity, WorldTile } from '@/game/types';
 import {
@@ -20,7 +25,8 @@ import { TouchControls, VirtualInputState } from './TouchControls';
 const TILE_PX = 36;
 const PLAYER_SPEED = 5.2; // tiles per second
 const SPRINT_MULT = 1.65;
-const CRITTER_SPEED = 1.4;
+const SWIM_SHALLOW_MULT = 0.42;
+const SWIM_DEEP_MULT = 0.3;
 
 const RANDOM_SEEDS = [
   'cozy-meadow',
@@ -58,6 +64,7 @@ export function GameView() {
   const [seedInput, setSeedInput] = useState('cozy-meadow');
   const [coords, setCoords] = useState({ x: 0, y: 0 });
   const [currentBiome, setCurrentBiome] = useState<BiomeId>('meadow');
+  const [isSwimming, setIsSwimming] = useState(false);
   const [discoveries, setDiscoveries] = useState<
     Record<string, DiscoveryEntry>
   >({});
@@ -253,7 +260,7 @@ export function GameView() {
           canvas.height = targetH;
         }
 
-        // 1. Player movement
+        // 1. Player movement (slower when swimming in water/deep_water)
         const keys = keysRef.current;
         const virt = virtualInputRef.current;
         let dx = 0;
@@ -263,12 +270,26 @@ export function GameView() {
         if (keys['a'] || keys['arrowleft'] || virt.left) dx -= 1;
         if (keys['d'] || keys['arrowright'] || virt.right) dx += 1;
 
+        const underPlayer = gen.getTile(
+          Math.floor(playerRef.current.x),
+          Math.floor(playerRef.current.y)
+        );
+        const playerInWater =
+          underPlayer.tile === 'water' || underPlayer.tile === 'deep_water';
+
         if (dx !== 0 || dy !== 0) {
           const len = Math.hypot(dx, dy);
           dx /= len;
           dy /= len;
-          const speed =
-            PLAYER_SPEED * (keys['shift'] ? SPRINT_MULT : 1);
+          let speedMult = 1;
+          if (underPlayer.tile === 'deep_water') {
+            speedMult = SWIM_DEEP_MULT;
+          } else if (underPlayer.tile === 'water') {
+            speedMult = SWIM_SHALLOW_MULT;
+          } else if (keys['shift']) {
+            speedMult = SPRINT_MULT;
+          }
+          const speed = PLAYER_SPEED * speedMult;
           const nextX = playerRef.current.x + dx * speed * dt;
           const nextY = playerRef.current.y + dy * speed * dt;
 
@@ -280,7 +301,7 @@ export function GameView() {
           }
         }
 
-        // 2. Determine visible chunks
+        // 2. Determine visible chunks & update ecosystem
         const viewW = canvas.width / dpr;
         const viewH = canvas.height / dpr;
         const camX = playerRef.current.x * TILE_PX - viewW / 2;
@@ -289,7 +310,7 @@ export function GameView() {
         const minTileX = Math.floor(camX / TILE_PX) - 1;
         const maxTileX = Math.ceil((camX + viewW) / TILE_PX) + 1;
         const minTileY = Math.floor(camY / TILE_PX) - 1;
-        const maxTileY = Math.ceil((camY + viewH) / TILE_PX) + 1;
+        const maxTileY = Math.ceil((camY + viewH) / TILE_PX) + 2; // +2 for 2-block-tall trees
 
         const minCx = Math.floor(minTileX / CHUNK_SIZE);
         const maxCx = Math.floor(maxTileX / CHUNK_SIZE);
@@ -297,6 +318,26 @@ export function GameView() {
         const maxCy = Math.floor(maxTileY / CHUNK_SIZE);
 
         const visibleEntities: WorldEntity[] = [];
+        const visibleChunks = [];
+        for (let cy = minCy; cy <= maxCy; cy++) {
+          for (let cx = minCx; cx <= maxCx; cx++) {
+            const chunk = gen.getChunk(cx, cy);
+            visibleChunks.push(chunk);
+            for (const ent of chunk.entities) {
+              visibleEntities.push(ent);
+            }
+          }
+        }
+
+        updateEcosystem(visibleEntities, gen, dt, (ev) => {
+          const distToPlayer = Math.hypot(
+            ev.x - playerRef.current.x,
+            ev.y - playerRef.current.y
+          );
+          if (distToPlayer < 12) {
+            showToast(ev.text);
+          }
+        });
 
         const ctx = canvas.getContext('2d');
         if (ctx) {
@@ -306,90 +347,100 @@ export function GameView() {
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(0, 0, viewW, viewH);
 
-          // Draw ground & props
-          for (let cy = minCy; cy <= maxCy; cy++) {
-            for (let cx = minCx; cx <= maxCx; cx++) {
-              const chunk = gen.getChunk(cx, cy);
+          // Pass 1: Ground tiles
+          const renderables: Array<{ sortY: number; draw: () => void }> = [];
 
-              // Update critter wandering AI
-              for (const ent of chunk.entities) {
-                if (ent.pauseTimer > 0) {
-                  ent.pauseTimer -= dt;
-                } else if (ent.moveTimer > 0) {
-                  ent.moveTimer -= dt;
-                  const nx = ent.x + ent.vx * dt;
-                  const ny = ent.y + ent.vy * dt;
-                  const distHome = Math.hypot(nx - ent.homeX, ny - ent.homeY);
-                  const destTile = gen.getTile(Math.floor(nx), Math.floor(ny));
-                  if (distHome < 4.5 && !destTile.solid && destTile.biome !== 'ocean') {
-                    ent.x = nx;
-                    ent.y = ny;
-                  } else {
-                    ent.moveTimer = 0;
-                    ent.pauseTimer = 1 + Math.random() * 2;
-                  }
-                } else {
-                  const angle = Math.random() * Math.PI * 2;
-                  ent.vx = Math.cos(angle) * CRITTER_SPEED;
-                  ent.vy = Math.sin(angle) * CRITTER_SPEED;
-                  ent.moveTimer = 0.6 + Math.random() * 1.2;
-                  ent.pauseTimer = 0;
+          for (const chunk of visibleChunks) {
+            for (let ly = 0; ly < CHUNK_SIZE; ly++) {
+              for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+                const tile = chunk.tiles[ly * CHUNK_SIZE + lx];
+                if (
+                  tile.x < minTileX ||
+                  tile.x > maxTileX ||
+                  tile.y < minTileY ||
+                  tile.y > maxTileY
+                ) {
+                  continue;
                 }
-                visibleEntities.push(ent);
-              }
+                const sx = Math.floor(tile.x * TILE_PX - camX);
+                const sy = Math.floor(tile.y * TILE_PX - camY);
 
-              for (let ly = 0; ly < CHUNK_SIZE; ly++) {
-                for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-                  const tile = chunk.tiles[ly * CHUNK_SIZE + lx];
-                  if (
-                    tile.x < minTileX ||
-                    tile.x > maxTileX ||
-                    tile.y < minTileY ||
-                    tile.y > maxTileY
-                  ) {
-                    continue;
-                  }
-                  const sx = Math.floor(tile.x * TILE_PX - camX);
-                  const sy = Math.floor(tile.y * TILE_PX - camY);
+                drawSprite(ctx, tile.tile, sx, sy, TILE_PX, false);
 
-                  drawSprite(ctx, tile.tile, sx, sy, TILE_PX, false);
-
-                  if (tile.prop) {
-                    drawSprite(
-                      ctx,
-                      tile.prop,
-                      sx,
-                      sy,
-                      TILE_PX,
-                      showLabelsRef.current
-                    );
-                  }
-                  if (tile.structure) {
-                    drawSprite(
-                      ctx,
-                      tile.structure,
-                      sx,
-                      sy,
-                      TILE_PX,
-                      showLabelsRef.current
-                    );
-                  }
+                if (tile.prop) {
+                  const propKey = tile.prop;
+                  renderables.push({
+                    sortY: tile.y + 0.9,
+                    draw: () =>
+                      drawSprite(
+                        ctx,
+                        propKey,
+                        sx,
+                        sy,
+                        TILE_PX,
+                        showLabelsRef.current
+                      ),
+                  });
+                }
+                if (tile.structure) {
+                  const structKey = tile.structure;
+                  renderables.push({
+                    sortY: tile.y + 0.95,
+                    draw: () =>
+                      drawSprite(
+                        ctx,
+                        structKey,
+                        sx,
+                        sy,
+                        TILE_PX,
+                        showLabelsRef.current
+                      ),
+                  });
                 }
               }
             }
           }
 
-          // Draw critters
+          // Collect alive animals for Y-sorting
+          const timeSec = now / 1000;
           for (const ent of visibleEntities) {
+            if (!ent.alive) continue;
             const sx = Math.floor((ent.x - 0.5) * TILE_PX - camX);
             const sy = Math.floor((ent.y - 0.5) * TILE_PX - camY);
-            drawSprite(ctx, ent.kind, sx, sy, TILE_PX, showLabelsRef.current);
+            const entTile = gen.getTile(Math.floor(ent.x), Math.floor(ent.y));
+            const entInWater =
+              entTile.tile === 'water' || entTile.tile === 'deep_water';
+            const entDef = CRITTER_CATALOG[ent.kind];
+            renderables.push({
+              sortY: ent.y,
+              draw: () => {
+                if (entInWater && !entDef.canFly) {
+                  drawSwimRipple(ctx, sx, sy, TILE_PX, timeSec);
+                }
+                drawSprite(ctx, ent.kind, sx, sy, TILE_PX, showLabelsRef.current);
+                drawAnimalStateBadge(ctx, sx, sy, TILE_PX, ent.state);
+              },
+            });
           }
 
-          // Draw player
+          // Collect player for Y-sorting
           const px = Math.floor((playerRef.current.x - 0.5) * TILE_PX - camX);
           const py = Math.floor((playerRef.current.y - 0.5) * TILE_PX - camY);
-          drawSprite(ctx, 'player', px, py, TILE_PX, showLabelsRef.current);
+          renderables.push({
+            sortY: playerRef.current.y,
+            draw: () => {
+              if (playerInWater) {
+                drawSwimRipple(ctx, px, py, TILE_PX, timeSec);
+              }
+              drawSprite(ctx, 'player', px, py, TILE_PX, showLabelsRef.current);
+            },
+          });
+
+          // Pass 2: Y-sorted props, structures, animals & player
+          renderables.sort((a, b) => a.sortY - b.sortY);
+          for (const item of renderables) {
+            item.draw();
+          }
 
           ctx.restore();
         }
@@ -404,6 +455,9 @@ export function GameView() {
 
           const currentTile = gen.getTile(tx, ty);
           setCurrentBiome(currentTile.biome);
+          setIsSwimming(
+            currentTile.tile === 'water' || currentTile.tile === 'deep_water'
+          );
 
           const bInfo = BIOME_CATALOG[currentTile.biome];
           if (
@@ -446,6 +500,7 @@ export function GameView() {
             for (let cxOff = -1; cxOff <= 1; cxOff++) {
               const ch = gen.getChunk(cx + cxOff, cy + cyOff);
               for (const ent of ch.entities) {
+                if (!ent.alive) continue;
                 const d = Math.hypot(
                   ent.x - playerRef.current.x,
                   ent.y - playerRef.current.y
@@ -504,6 +559,10 @@ export function GameView() {
 
   const biomeMeta = BIOME_CATALOG[currentBiome];
   const discoveryCount = Object.keys(discoveries).length;
+  const totalDiscoverables =
+    Object.keys(BIOME_CATALOG).length +
+    Object.keys(STRUCTURE_CATALOG).length +
+    Object.keys(CRITTER_CATALOG).length;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
@@ -529,6 +588,11 @@ export function GameView() {
             <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
               {coords.x}, {coords.y}
             </span>
+            {isSwimming && (
+              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300 border border-sky-400/30">
+                Swimming
+              </span>
+            )}
           </div>
           <p className="hidden text-[11px] text-slate-400 sm:block">
             WASD / Arrows to move • Shift to sprint • E / Space to interact
@@ -578,7 +642,7 @@ export function GameView() {
             onClick={() => setLogOpen(true)}
             className="rounded-xl border border-emerald-400/30 bg-emerald-950/80 px-3 py-2 text-xs font-semibold text-emerald-200 backdrop-blur-md hover:bg-emerald-900/80 shadow-lg"
           >
-            Log ({discoveryCount}/17)
+            Log ({discoveryCount}/{totalDiscoverables})
           </button>
         </div>
       </header>
