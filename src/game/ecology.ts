@@ -16,6 +16,14 @@ export interface EcosystemContext {
   onEvent?: (ev: WildlifeEvent) => void;
 }
 
+function updateFacing(ent: WorldEntity, dx: number, dy: number): void {
+  if (Math.abs(dx) >= Math.abs(dy) && Math.abs(dx) > 0.001) {
+    ent.facing = dx > 0 ? 'right' : 'left';
+  } else if (Math.abs(dy) > 0.001) {
+    ent.facing = dy > 0 ? 'down' : 'up';
+  }
+}
+
 function canAnimalStep(
   gen: InfiniteWorldGenerator,
   ent: WorldEntity,
@@ -115,6 +123,7 @@ export function updateEcosystem(
             }
           }
         } else {
+          updateFacing(ent, dx, dy);
           ent.x += (dx / dist) * def.chaseSpeed * dt;
           ent.y += (dy / dist) * def.chaseSpeed * dt;
         }
@@ -126,6 +135,7 @@ export function updateEcosystem(
       if (distToPlayer > 2.2) {
         const dx = ctx.playerX - ent.x;
         const dy = ctx.playerY - ent.y;
+        updateFacing(ent, dx, dy);
         const moveSpeed = distToPlayer > 5 ? def.chaseSpeed : def.speed * 1.3;
         ent.x += (dx / distToPlayer) * moveSpeed * dt;
         ent.y += (dy / distToPlayer) * moveSpeed * dt;
@@ -150,6 +160,7 @@ export function updateEcosystem(
         } else {
           const dx = ctx.playerX - ent.x;
           const dy = ctx.playerY - ent.y;
+          updateFacing(ent, dx, dy);
           const nx = ent.x + (dx / distToPlayer) * def.chaseSpeed * dt;
           const ny = ent.y + (dy / distToPlayer) * def.chaseSpeed * dt;
           if (canAnimalStep(gen, ent, nx, ny)) {
@@ -186,6 +197,7 @@ export function updateEcosystem(
       const dx = ent.x - nearestPredator.x;
       const dy = ent.y - nearestPredator.y;
       const len = Math.hypot(dx, dy) || 1;
+      updateFacing(ent, dx, dy);
       const nx = ent.x + (dx / len) * def.chaseSpeed * dt;
       const ny = ent.y + (dy / len) * def.chaseSpeed * dt;
       if (canAnimalStep(gen, ent, nx, ny)) {
@@ -230,6 +242,7 @@ export function updateEcosystem(
         const dx = nearestPrey.x - ent.x;
         const dy = nearestPrey.y - ent.y;
         const dist = Math.hypot(dx, dy) || 1;
+        updateFacing(ent, dx, dy);
 
         if (dist < 0.65) {
           nearestPrey.alive = false;
@@ -296,6 +309,7 @@ export function updateEcosystem(
         const angle = Math.random() * Math.PI * 2;
         ent.vx = Math.cos(angle) * def.speed;
         ent.vy = Math.sin(angle) * def.speed;
+        updateFacing(ent, ent.vx, ent.vy);
         ent.state = 'wander';
         ent.stateTimer = 0.8 + Math.random() * 1.6;
       }

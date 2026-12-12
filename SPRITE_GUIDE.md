@@ -107,14 +107,21 @@ Recommended sprite sheet layout for `player`:
 
 ## 7. Animals (`16 × 16 px` per frame)
 
-For a classic 16-bit look, you can either draw **4 directions** (`down`, `up`, `left`, `right`) or **2 directions** (`left`, `right` side-view, mirroring `left` to `right`) for faster art production.
+**Yes — 4 directions (`down`, `up`, `left`, `right`) are recommended** for a top-down 2D game so animals face the direction they walk, hunt, or flee!
 
-### Core States Needed per Animal Role
-- **All Animals:** `idle` (1–2 frames), `move / walk` (2–4 frames)
-- **Predators / Hunters:** `attack / pounce` (2 frames)
-- **Ambush Predators (`tiger`, `wolf`):** `ambush / crouch` (1–2 frames)
-- **Swimmers (`duck`, `crab`, `turtle`, `penguin`):** `swim` (2 frames)
-- **Flyers (`eagle`, `seagull`, `snow_owl`):** `fly / flap` (2–4 frames)
+> **Time-saving tip:** You only need to draw **3 angles** (`down`, `up`, and `left`). We can flip `left` horizontally in Canvas (`ctx.scale(-1, 1)`) for `right` automatically.
+> *(If you prefer a simpler side-view style like Stardew/Minecraft 2D, 2 directions `left` + `right` also work—just draw `left` and mirror for `right`.)*
+
+### Recommended Sheet Layout per Animal
+For each animal, organize rows by direction and columns by state/frame:
+- **Rows (Directions):** `down` (front), `up` (back), `left` (side — mirrored for `right`)
+- **Columns (States):**
+  - `idle`: 1–2 frames
+  - `walk / move`: 2–4 frames
+  - `attack / pounce` *(for predators/hunters)*: 2 frames
+  - `ambush / crouch` *(for `tiger`, `wolf`)*: 1–2 frames
+  - `swim` *(for `duck`, `crab`, `turtle`, `penguin`)*: 2 frames
+  - `fly / flap` *(for `eagle`, `seagull`, `snow_owl`)*: 2–4 frames
 
 ### Full Animal Checklist (20 Species)
 
