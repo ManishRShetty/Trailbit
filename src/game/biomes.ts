@@ -272,6 +272,43 @@ export const CRITTER_CATALOG: Record<CritterId, CritterDefinition> = {
   },
 };
 
+export interface CritterCombatStats {
+  maxHp: number;
+  hostileInSurvival: boolean;
+  attackDamage: number;
+  tameable: boolean;
+  meatDrop: number;
+}
+
+const DEFAULT_PREY_STATS: CritterCombatStats = {
+  maxHp: 35,
+  hostileInSurvival: false,
+  attackDamage: 0,
+  tameable: false,
+  meatDrop: 1,
+};
+
+const CRITTER_STATS_OVERRIDES: Partial<Record<CritterId, Partial<CritterCombatStats>>> = {
+  deer: { maxHp: 45, meatDrop: 2 },
+  sheep: { maxHp: 40, meatDrop: 2 },
+  camel: { maxHp: 70, meatDrop: 2 },
+  boar: { maxHp: 55, hostileInSurvival: true, attackDamage: 10, meatDrop: 2 },
+  snake: { maxHp: 30, hostileInSurvival: true, attackDamage: 8, meatDrop: 1 },
+  scorpion: { maxHp: 25, hostileInSurvival: true, attackDamage: 7, meatDrop: 0 },
+  fox: { maxHp: 45, hostileInSurvival: false, attackDamage: 8, tameable: true, meatDrop: 1 },
+  arctic_fox: { maxHp: 45, hostileInSurvival: false, attackDamage: 8, tameable: true, meatDrop: 1 },
+  mongoose: { maxHp: 40, hostileInSurvival: false, attackDamage: 10, tameable: true, meatDrop: 1 },
+  eagle: { maxHp: 45, hostileInSurvival: true, attackDamage: 10, tameable: true, meatDrop: 1 },
+  snow_owl: { maxHp: 45, hostileInSurvival: false, attackDamage: 9, tameable: true, meatDrop: 1 },
+  wolf: { maxHp: 75, hostileInSurvival: true, attackDamage: 14, tameable: true, meatDrop: 2 },
+  tiger: { maxHp: 100, hostileInSurvival: true, attackDamage: 18, tameable: true, meatDrop: 3 },
+};
+
+export function getCritterStats(id: CritterId): CritterCombatStats {
+  const override = CRITTER_STATS_OVERRIDES[id];
+  return override ? { ...DEFAULT_PREY_STATS, ...override } : DEFAULT_PREY_STATS;
+}
+
 export function classifyBiome(
   elevation: number,
   moisture: number,

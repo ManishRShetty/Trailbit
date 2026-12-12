@@ -1,4 +1,11 @@
-import { AnimalBehaviorState, CritterId, PropId, StructureId, TileId } from './types';
+import {
+  AnimalBehaviorState,
+  CritterId,
+  PropId,
+  StructureId,
+  TileId,
+  WorldEntity,
+} from './types';
 
 export type SpriteKey =
   | TileId
@@ -502,33 +509,104 @@ export function drawSwimRipple(
   ctx.restore();
 }
 
-export function drawAnimalStateBadge(
+export function drawAnimalOverlays(
   ctx: CanvasRenderingContext2D,
   px: number,
   py: number,
   tileSizePx: number,
-  state: AnimalBehaviorState
+  ent: WorldEntity
 ): void {
-  if (state !== 'ambush' && state !== 'chase' && state !== 'flee') return;
+  const cx = px + tileSizePx / 2;
+  let topY = py - 3;
 
-  const text =
-    state === 'ambush' ? 'AMBUSH' : state === 'chase' ? 'HUNT' : 'FLEE';
-  const color =
-    state === 'ambush'
-      ? '#f59e0b'
-      : state === 'chase'
-      ? '#ef4444'
-      : '#38bdf8';
+  // HP bar if damaged
+  if (ent.hp < ent.maxHp) {
+    const barW = Math.floor(tileSizePx * 0.78);
+    const barX = Math.floor(cx - barW / 2);
+    const ratio = Math.max(0, ent.hp / ent.maxHp);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(barX - 1, topY - 5, barW + 2, 5);
+    ctx.fillStyle = ent.tamed ? '#22c55e' : '#ef4444';
+    ctx.fillRect(barX, topY - 4, Math.floor(barW * ratio), 3);
+    topY -= 7;
+  }
+
+  // Friendship bar if partially befriended or tamed
+  if (ent.tamed) {
+    ctx.save();
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    const text = '♥ TAMED';
+    const tw = ctx.measureText(text).width + 6;
+    ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
+    ctx.fillStyle = '#f472b6';
+    ctx.fillText(text, cx, topY - 1);
+    ctx.restore();
+    return;
+  }
+
+  if (ent.friendship > 0) {
+    const barW = Math.floor(tileSizePx * 0.78);
+    const barX = Math.floor(cx - barW / 2);
+    const ratio = Math.min(1, ent.friendship / 100);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillRect(barX - 1, topY - 5, barW + 2, 5);
+    ctx.fillStyle = '#f472b6';
+    ctx.fillRect(barX, topY - 4, Math.floor(barW * ratio), 3);
+    topY -= 7;
+  }
+
+  // Behavior badge
+  const badgeMap: Partial<
+    Record<AnimalBehaviorState, { text: string; color: string }>
+  > = {
+    ambush: { text: 'AMBUSH', color: '#f59e0b' },
+    chase: { text: 'HUNT', color: '#ef4444' },
+    flee: { text: 'FLEE', color: '#38bdf8' },
+    attack_player: { text: 'HOSTILE', color: '#f43f5e' },
+  };
+  const badge = badgeMap[ent.state];
+  if (badge) {
+    ctx.save();
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    const tw = ctx.measureText(badge.text).width + 6;
+    ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
+    ctx.fillStyle = badge.color;
+    ctx.fillText(badge.text, cx, topY - 1);
+    ctx.restore();
+  }
+}
+
+export function drawToolSwing(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  facing: 'up' | 'down' | 'left' | 'right',
+  progress: number,
+  color = '248, 250, 252'
+): void {
+  const cx = px + tileSizePx / 2;
+  const cy = py + tileSizePx / 2;
+  const angleMap = {
+    right: 0,
+    down: Math.PI / 2,
+    left: Math.PI,
+    up: -Math.PI / 2,
+  };
+  const baseAngle = angleMap[facing];
+  const r = tileSizePx * 0.72;
 
   ctx.save();
-  ctx.font = 'bold 9px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  const tw = ctx.measureText(text).width + 6;
-  const cx = px + tileSizePx / 2;
-  ctx.fillRect(cx - tw / 2, py - 12, tw, 11);
-  ctx.fillStyle = color;
-  ctx.fillText(text, cx, py - 2);
+  ctx.strokeStyle = `rgba(${color}, ${1 - progress * 0.7})`;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, baseAngle - 0.85, baseAngle + 0.85);
+  ctx.stroke();
   ctx.restore();
 }

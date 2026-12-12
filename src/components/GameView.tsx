@@ -4,16 +4,27 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BIOME_CATALOG,
   CRITTER_CATALOG,
+  getCritterStats,
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
+import { updateEcosystem } from '@/game/ecology';
 import {
-  drawAnimalStateBadge,
+  drawAnimalOverlays,
   drawSprite,
   drawSwimRipple,
+  drawToolSwing,
 } from '@/game/sprites';
-import { updateEcosystem } from '@/game/ecology';
 import { loadSaveState, saveGameState } from '@/game/storage';
-import { BiomeId, DiscoveryEntry, WorldEntity, WorldTile } from '@/game/types';
+import {
+  BiomeId,
+  DiscoveryEntry,
+  GameMode,
+  PropId,
+  TamedCompanionSave,
+  ToolId,
+  WorldEntity,
+  WorldTile,
+} from '@/game/types';
 import {
   CHUNK_SIZE,
   InfiniteWorldGenerator,
@@ -27,6 +38,17 @@ const PLAYER_SPEED = 5.2; // tiles per second
 const SPRINT_MULT = 1.65;
 const SWIM_SHALLOW_MULT = 0.42;
 const SWIM_DEEP_MULT = 0.3;
+const KNIFE_DAMAGE = 25;
+
+const AXE_PROPS = new Set<PropId>([
+  'oak_tree',
+  'pine_tree',
+  'snow_pine',
+  'berry_bush',
+  'driftwood',
+  'cactus',
+]);
+const PICKAXE_PROPS = new Set<PropId>(['rock']);
 
 const RANDOM_SEEDS = [
   'cozy-meadow',
@@ -47,7 +69,21 @@ interface InteractableTarget {
 export function GameView() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<InfiniteWorldGenerator | null>(null);
-  const playerRef = useRef({ x: 0.5, y: 0.5, facing: 'down' as const });
+  const playerRef = useRef<{
+    x: number;
+    y: number;
+    facing: 'up' | 'down' | 'left' | 'right';
+    hp: number;
+  }>({ x: 0.5, y: 0.5, facing: 'down', hp: 100 });
+  const modeRef = useRef<GameMode>('explorer');
+  const activeToolRef = useRef<ToolId>('knife');
+  const meatRef = useRef(0);
+  const tamedCompanionsRef = useRef<WorldEntity[]>([]);
+  const slashAnimRef = useRef<{ active: boolean; timer: number; tool: ToolId }>({
+    active: false,
+    timer: 0,
+    tool: 'knife',
+  });
   const keysRef = useRef<Record<string, boolean>>({});
   const virtualInputRef = useRef<VirtualInputState>({
     up: false,
@@ -62,6 +98,11 @@ export function GameView() {
 
   const [seed, setSeed] = useState('cozy-meadow');
   const [seedInput, setSeedInput] = useState('cozy-meadow');
+  const [mode, setMode] = useState<GameMode>('explorer');
+  const [activeTool, setActiveTool] = useState<ToolId>('knife');
+  const [playerHp, setPlayerHp] = useState(100);
+  const [meatCount, setMeatCount] = useState(0);
+  const [tamedCount, setTamedCount] = useState(0);
   const [coords, setCoords] = useState({ x: 0, y: 0 });
   const [currentBiome, setCurrentBiome] = useState<BiomeId>('meadow');
   const [isSwimming, setIsSwimming] = useState(false);
@@ -98,17 +139,75 @@ export function GameView() {
     []
   );
 
+  const serializeTamed = (): TamedCompanionSave[] =>
+    tamedCompanionsRef.current.map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      name: c.name,
+      x: c.x,
+      y: c.y,
+    }));
+
   const initWorld = useCallback(
-    (nextSeed: string, customPos?: { x: number; y: number }, savedDiscoveries?: Record<string, DiscoveryEntry>) => {
+    (
+      nextSeed: string,
+      customPos?: { x: number; y: number },
+      savedDiscoveries?: Record<string, DiscoveryEntry>,
+      savedMode?: GameMode,
+      savedHp?: number,
+      savedMeat?: number,
+      savedTamed?: TamedCompanionSave[]
+    ) => {
       const gen = new InfiniteWorldGenerator(nextSeed);
       worldRef.current = gen;
       const spawn = customPos ?? gen.findSafeSpawn();
-      playerRef.current = { x: spawn.x, y: spawn.y, facing: 'down' };
+      const nextMode = savedMode ?? modeRef.current;
+      const nextHp = savedHp ?? 100;
+      const nextMeat = savedMeat ?? 0;
+
+      playerRef.current = {
+        x: spawn.x,
+        y: spawn.y,
+        facing: 'down',
+        hp: nextHp,
+      };
+      modeRef.current = nextMode;
+      meatRef.current = nextMeat;
+
+      tamedCompanionsRef.current = (savedTamed ?? []).map((t) => {
+        const stats = getCritterStats(t.kind);
+        return {
+          id: t.id,
+          kind: t.kind,
+          name: t.name,
+          x: t.x,
+          y: t.y,
+          homeX: t.x,
+          homeY: t.y,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'follow_player',
+          stateTimer: 0,
+          alive: true,
+          respawnTimer: 0,
+          hp: stats.maxHp,
+          maxHp: stats.maxHp,
+          friendship: 100,
+          tamed: true,
+          attackCooldown: 0,
+        };
+      });
+
       const initialDisc = savedDiscoveries ?? {};
       discoveriesRef.current = initialDisc;
       setDiscoveries(initialDisc);
       setSeed(gen.seedStr);
       setSeedInput(gen.seedStr);
+      setMode(nextMode);
+      setPlayerHp(nextHp);
+      setMeatCount(nextMeat);
+      setTamedCount(tamedCompanionsRef.current.length);
       setCoords({ x: Math.floor(spawn.x), y: Math.floor(spawn.y) });
 
       const startTile = gen.getTile(Math.floor(spawn.x), Math.floor(spawn.y));
@@ -123,15 +222,19 @@ export function GameView() {
 
       saveGameState({
         seed: gen.seedStr,
+        mode: nextMode,
         playerX: spawn.x,
         playerY: spawn.y,
+        playerHp: nextHp,
+        meatCount: nextMeat,
+        tamedCompanions: serializeTamed(),
         discoveries: discoveriesRef.current,
       });
     },
     [recordDiscovery]
   );
 
-  // Load saved world on mount without triggering synchronous setState in effect
+  // Load saved world on mount
   useEffect(() => {
     const saved = loadSaveState();
     const rafId = requestAnimationFrame(() => {
@@ -139,7 +242,11 @@ export function GameView() {
         initWorld(
           saved.seed,
           { x: saved.playerX, y: saved.playerY },
-          saved.discoveries
+          saved.discoveries,
+          saved.mode,
+          saved.playerHp,
+          saved.meatCount,
+          saved.tamedCompanions
         );
       } else {
         initWorld('cozy-meadow');
@@ -147,6 +254,110 @@ export function GameView() {
     });
     return () => cancelAnimationFrame(rafId);
   }, [initWorld]);
+
+  const handleEatMeat = useCallback(() => {
+    if (meatRef.current <= 0 || playerRef.current.hp >= 100) return;
+    meatRef.current -= 1;
+    playerRef.current.hp = Math.min(100, playerRef.current.hp + 25);
+    setMeatCount(meatRef.current);
+    setPlayerHp(playerRef.current.hp);
+    showToast('Ate Meat (+25 HP)');
+  }, [showToast]);
+
+  const selectTool = useCallback((tool: ToolId) => {
+    activeToolRef.current = tool;
+    setActiveTool(tool);
+  }, []);
+
+  const handleUseTool = useCallback(() => {
+    const gen = worldRef.current;
+    if (!gen) return;
+
+    const tool = activeToolRef.current;
+    slashAnimRef.current = { active: true, timer: 0.18, tool };
+
+    const tx = Math.floor(playerRef.current.x);
+    const ty = Math.floor(playerRef.current.y);
+
+    if (tool === 'axe' || tool === 'pickaxe') {
+      const validSet = tool === 'axe' ? AXE_PROPS : PICKAXE_PROPS;
+      let bestTile: WorldTile | null = null;
+      let bestDist = 1.95;
+
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const t = gen.getTile(tx + ox, ty + oy);
+          if (t.prop && validSet.has(t.prop)) {
+            const d = Math.hypot(
+              t.x + 0.5 - playerRef.current.x,
+              t.y + 0.5 - playerRef.current.y
+            );
+            if (d < bestDist) {
+              bestDist = d;
+              bestTile = t;
+            }
+          }
+        }
+      }
+
+      if (bestTile && bestTile.prop) {
+        const clearedName = bestTile.prop.replace(/_/g, ' ');
+        bestTile.prop = null;
+        bestTile.solid = false;
+        showToast(
+          tool === 'axe'
+            ? `Chopped ${clearedName}!`
+            : `Mined ${clearedName}!`
+        );
+      }
+      return;
+    }
+
+    // Knife tool: fight/hunt animals
+    if (modeRef.current !== 'survival') {
+      showToast('Switch to Survival Mode to fight animals with the Knife.');
+      return;
+    }
+
+    const { cx, cy } = worldToChunk(tx, ty);
+    let closest: WorldEntity | null = null;
+    let closestDist = 1.95;
+
+    for (let cyOff = -1; cyOff <= 1; cyOff++) {
+      for (let cxOff = -1; cxOff <= 1; cxOff++) {
+        const ch = gen.getChunk(cx + cxOff, cy + cyOff);
+        for (const ent of ch.entities) {
+          if (!ent.alive || ent.tamed) continue;
+          const d = Math.hypot(
+            ent.x - playerRef.current.x,
+            ent.y - playerRef.current.y
+          );
+          if (d < closestDist) {
+            closestDist = d;
+            closest = ent;
+          }
+        }
+      }
+    }
+
+    if (!closest) return;
+
+    closest.hp = Math.max(0, closest.hp - KNIFE_DAMAGE);
+    if (closest.hp <= 0) {
+      closest.alive = false;
+      closest.respawnTimer = 25;
+      const stats = getCritterStats(closest.kind);
+      if (stats.meatDrop > 0) {
+        meatRef.current += stats.meatDrop;
+        setMeatCount(meatRef.current);
+        showToast(`Hunted ${closest.name} (+${stats.meatDrop} Meat)`);
+      } else {
+        showToast(`Defeated ${closest.name}!`);
+      }
+    } else {
+      showToast(`Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP)`);
+    }
+  }, [showToast]);
 
   const handleInteract = useCallback(() => {
     const target = nearbyTargetRef.current;
@@ -162,20 +373,76 @@ export function GameView() {
         description: info.description,
       });
       showToast(
-        isNew ? `Discovered ${info.name}! ${info.interactionText}` : info.interactionText
+        isNew
+          ? `Discovered ${info.name}! ${info.interactionText}`
+          : info.interactionText
       );
     } else if (target.type === 'critter' && target.entity) {
-      const cId = target.entity.kind;
+      const ent = target.entity;
+      const cId = ent.kind;
       const info = CRITTER_CATALOG[cId];
+      const stats = getCritterStats(cId);
+
       const isNew = recordDiscovery(`critter:${cId}`, {
         id: cId,
         category: 'critter',
         name: info.name,
         description: info.description,
       });
-      showToast(
-        isNew ? `Met ${info.name}! ${info.greeting}` : info.greeting
-      );
+
+      // Feed & tame mechanic when holding Meat near a tameable predator
+      if (
+        modeRef.current === 'survival' &&
+        stats.tameable &&
+        !ent.tamed &&
+        meatRef.current > 0
+      ) {
+        meatRef.current -= 1;
+        setMeatCount(meatRef.current);
+
+        const weakenedBonus = ent.hp < ent.maxHp * 0.65 ? 10 : 0;
+        const gain = 35 + weakenedBonus;
+        ent.friendship = Math.min(100, ent.friendship + gain);
+
+        if (ent.friendship >= 100) {
+          ent.tamed = true;
+          ent.friendship = 100;
+          ent.state = 'follow_player';
+
+          // Move companion into persistent tamed list & remove from chunk list
+          const gen = worldRef.current;
+          if (gen) {
+            const { cx, cy } = worldToChunk(Math.floor(ent.x), Math.floor(ent.y));
+            const ch = gen.getChunk(cx, cy);
+            ch.entities = ch.entities.filter((e) => e.id !== ent.id);
+          }
+          tamedCompanionsRef.current.push(ent);
+          setTamedCount(tamedCompanionsRef.current.length);
+
+          showToast(
+            `${ent.name} is now permanently tamed! It will follow and protect you!`
+          );
+        } else {
+          showToast(
+            `Fed ${ent.name}! Friendship: ${Math.round(ent.friendship)}/100 (keep feeding before it fades!)`
+          );
+        }
+        return;
+      }
+
+      if (ent.tamed) {
+        showToast(`Your tamed ${ent.name} nudges you affectionately ♥`);
+        return;
+      }
+
+      if (modeRef.current === 'survival' && stats.tameable && meatRef.current === 0) {
+        showToast(
+          `Hunt prey with Knife (F) to get Meat, then press E to feed & tame ${ent.name}!`
+        );
+        return;
+      }
+
+      showToast(isNew ? `Met ${info.name}! ${info.greeting}` : info.greeting);
     }
   }, [recordDiscovery, showToast]);
 
@@ -193,6 +460,18 @@ export function GameView() {
       if (key === 'e' || key === ' ') {
         e.preventDefault();
         handleInteract();
+      } else if (key === 'f') {
+        e.preventDefault();
+        handleUseTool();
+      } else if (key === 'h') {
+        e.preventDefault();
+        handleEatMeat();
+      } else if (key === '1') {
+        selectTool('knife');
+      } else if (key === '2') {
+        selectTool('axe');
+      } else if (key === '3') {
+        selectTool('pickaxe');
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -204,7 +483,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleInteract]);
+  }, [handleEatMeat, handleInteract, handleUseTool, selectTool]);
 
   // Auto-save periodically
   useEffect(() => {
@@ -212,8 +491,12 @@ export function GameView() {
       if (!worldRef.current) return;
       saveGameState({
         seed: worldRef.current.seedStr,
+        mode: modeRef.current,
         playerX: playerRef.current.x,
         playerY: playerRef.current.y,
+        playerHp: playerRef.current.hp,
+        meatCount: meatRef.current,
+        tamedCompanions: serializeTamed(),
         discoveries: discoveriesRef.current,
       });
     }, 3000);
@@ -250,7 +533,6 @@ export function GameView() {
       const canvas = canvasRef.current;
       const gen = worldRef.current;
       if (canvas && gen) {
-        // Resize canvas to match viewport
         const dpr = window.devicePixelRatio || 1;
         const rect = canvas.getBoundingClientRect();
         const targetW = Math.floor(rect.width * dpr);
@@ -258,6 +540,13 @@ export function GameView() {
         if (canvas.width !== targetW || canvas.height !== targetH) {
           canvas.width = targetW;
           canvas.height = targetH;
+        }
+
+        if (slashAnimRef.current.active) {
+          slashAnimRef.current.timer -= dt;
+          if (slashAnimRef.current.timer <= 0) {
+            slashAnimRef.current.active = false;
+          }
         }
 
         // 1. Player movement (slower when swimming in water/deep_water)
@@ -269,6 +558,12 @@ export function GameView() {
         if (keys['s'] || keys['arrowdown'] || virt.down) dy += 1;
         if (keys['a'] || keys['arrowleft'] || virt.left) dx -= 1;
         if (keys['d'] || keys['arrowright'] || virt.right) dx += 1;
+
+        if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) {
+          playerRef.current.facing = dx > 0 ? 'right' : 'left';
+        } else if (dy !== 0) {
+          playerRef.current.facing = dy > 0 ? 'down' : 'up';
+        }
 
         const underPlayer = gen.getTile(
           Math.floor(playerRef.current.x),
@@ -301,6 +596,11 @@ export function GameView() {
           }
         }
 
+        // Gentle passive HP regen in survival mode
+        if (modeRef.current === 'survival' && playerRef.current.hp < 100) {
+          playerRef.current.hp = Math.min(100, playerRef.current.hp + 1.2 * dt);
+        }
+
         // 2. Determine visible chunks & update ecosystem
         const viewW = canvas.width / dpr;
         const viewH = canvas.height / dpr;
@@ -310,14 +610,14 @@ export function GameView() {
         const minTileX = Math.floor(camX / TILE_PX) - 1;
         const maxTileX = Math.ceil((camX + viewW) / TILE_PX) + 1;
         const minTileY = Math.floor(camY / TILE_PX) - 1;
-        const maxTileY = Math.ceil((camY + viewH) / TILE_PX) + 2; // +2 for 2-block-tall trees
+        const maxTileY = Math.ceil((camY + viewH) / TILE_PX) + 2;
 
         const minCx = Math.floor(minTileX / CHUNK_SIZE);
         const maxCx = Math.floor(maxTileX / CHUNK_SIZE);
         const minCy = Math.floor(minTileY / CHUNK_SIZE);
         const maxCy = Math.floor(maxTileY / CHUNK_SIZE);
 
-        const visibleEntities: WorldEntity[] = [];
+        const visibleEntities: WorldEntity[] = [...tamedCompanionsRef.current];
         const visibleChunks = [];
         for (let cy = minCy; cy <= maxCy; cy++) {
           for (let cx = minCx; cx <= maxCx; cx++) {
@@ -329,14 +629,32 @@ export function GameView() {
           }
         }
 
-        updateEcosystem(visibleEntities, gen, dt, (ev) => {
-          const distToPlayer = Math.hypot(
-            ev.x - playerRef.current.x,
-            ev.y - playerRef.current.y
-          );
-          if (distToPlayer < 12) {
-            showToast(ev.text);
-          }
+        updateEcosystem(visibleEntities, gen, dt, {
+          mode: modeRef.current,
+          playerX: playerRef.current.x,
+          playerY: playerRef.current.y,
+          onPlayerDamaged: (amount, attackerName) => {
+            if (modeRef.current !== 'survival') return;
+            playerRef.current.hp = Math.max(0, playerRef.current.hp - amount);
+            if (playerRef.current.hp <= 0) {
+              const spawn = gen.findSafeSpawn();
+              playerRef.current.x = spawn.x;
+              playerRef.current.y = spawn.y;
+              playerRef.current.hp = 100;
+              showToast(
+                `Knocked out by ${attackerName}! Respawned safely at camp.`
+              );
+            }
+          },
+          onEvent: (ev) => {
+            const distToPlayer = Math.hypot(
+              ev.x - playerRef.current.x,
+              ev.y - playerRef.current.y
+            );
+            if (distToPlayer < 12) {
+              showToast(ev.text);
+            }
+          },
         });
 
         const ctx = canvas.getContext('2d');
@@ -418,7 +736,7 @@ export function GameView() {
                   drawSwimRipple(ctx, sx, sy, TILE_PX, timeSec);
                 }
                 drawSprite(ctx, ent.kind, sx, sy, TILE_PX, showLabelsRef.current);
-                drawAnimalStateBadge(ctx, sx, sy, TILE_PX, ent.state);
+                drawAnimalOverlays(ctx, sx, sy, TILE_PX, ent);
               },
             });
           }
@@ -433,6 +751,23 @@ export function GameView() {
                 drawSwimRipple(ctx, px, py, TILE_PX, timeSec);
               }
               drawSprite(ctx, 'player', px, py, TILE_PX, showLabelsRef.current);
+              if (slashAnimRef.current.active) {
+                const swingColor =
+                  slashAnimRef.current.tool === 'axe'
+                    ? '251, 191, 36'
+                    : slashAnimRef.current.tool === 'pickaxe'
+                    ? '125, 211, 252'
+                    : '248, 250, 252';
+                drawToolSwing(
+                  ctx,
+                  px,
+                  py,
+                  TILE_PX,
+                  playerRef.current.facing,
+                  1 - slashAnimRef.current.timer / 0.18,
+                  swingColor
+                );
+              }
             },
           });
 
@@ -452,6 +787,7 @@ export function GameView() {
           const tx = Math.floor(playerRef.current.x);
           const ty = Math.floor(playerRef.current.y);
           setCoords({ x: tx, y: ty });
+          setPlayerHp(Math.round(playerRef.current.hp));
 
           const currentTile = gen.getTile(tx, ty);
           setCurrentBiome(currentTile.biome);
@@ -471,7 +807,6 @@ export function GameView() {
             showToast(`Entered new biome: ${bInfo.name}!`);
           }
 
-          // Find nearest interactable structure or critter within 1.8 tiles
           let bestTarget: InteractableTarget | null = null;
           let bestDist = 1.85;
 
@@ -495,30 +830,42 @@ export function GameView() {
             }
           }
 
-          const { cx, cy } = worldToChunk(tx, ty);
-          for (let cyOff = -1; cyOff <= 1; cyOff++) {
-            for (let cxOff = -1; cxOff <= 1; cxOff++) {
-              const ch = gen.getChunk(cx + cxOff, cy + cyOff);
-              for (const ent of ch.entities) {
-                if (!ent.alive) continue;
-                const d = Math.hypot(
-                  ent.x - playerRef.current.x,
-                  ent.y - playerRef.current.y
-                );
-                if (d < bestDist) {
-                  bestDist = d;
-                  bestTarget = {
-                    type: 'critter',
-                    entity: ent,
-                    label: ent.name,
-                  };
-                }
+          for (const ent of visibleEntities) {
+            if (!ent.alive) continue;
+            const d = Math.hypot(
+              ent.x - playerRef.current.x,
+              ent.y - playerRef.current.y
+            );
+            if (d < bestDist) {
+              bestDist = d;
+              const stats = getCritterStats(ent.kind);
+              let actionLabel = `Press E / Talk: ${ent.name}`;
+              if (
+                modeRef.current === 'survival' &&
+                stats.tameable &&
+                !ent.tamed &&
+                meatRef.current > 0
+              ) {
+                actionLabel = `Press E to Feed Meat (${Math.round(ent.friendship)}/100): ${ent.name}`;
+              } else if (modeRef.current === 'survival' && !ent.tamed) {
+                actionLabel = `E: Talk • F: Knife (${ent.name})`;
               }
+              bestTarget = {
+                type: 'critter',
+                entity: ent,
+                label: actionLabel,
+              };
             }
           }
 
           nearbyTargetRef.current = bestTarget;
-          setNearbyPrompt(bestTarget ? `Press E / Talk: ${bestTarget.label}` : null);
+          setNearbyPrompt(
+            bestTarget
+              ? bestTarget.type === 'structure'
+                ? `Press E / Talk: ${bestTarget.label}`
+                : bestTarget.label
+              : null
+          );
         }
       }
 
@@ -528,6 +875,17 @@ export function GameView() {
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [recordDiscovery, showToast]);
+
+  const handleToggleMode = () => {
+    const next: GameMode = mode === 'explorer' ? 'survival' : 'explorer';
+    modeRef.current = next;
+    setMode(next);
+    showToast(
+      next === 'survival'
+        ? 'Survival Mode: Predators attack! Use Knife (F) to hunt & Meat (E) to tame!'
+        : 'Explorer Mode: Peaceful exploration — animals will not attack you.'
+    );
+  };
 
   const handleSeedSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -571,9 +929,9 @@ export function GameView() {
 
       {/* Top HUD */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
-        {/* Left: Game Title, Biome & Coordinates */}
+        {/* Left: Game Title, Biome, Survival Stats */}
         <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 backdrop-blur-md shadow-lg">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-300">
               Trailbit
             </span>
@@ -589,18 +947,85 @@ export function GameView() {
               {coords.x}, {coords.y}
             </span>
             {isSwimming && (
-              <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300 border border-sky-400/30">
+              <span className="rounded border border-sky-400/30 bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">
                 Swimming
               </span>
             )}
           </div>
+
+          {/* Tool Hotbar (1: Knife, 2: Axe, 3: Pickaxe) */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+            {(
+              [
+                { id: 'knife', label: '1 🔪 Knife' },
+                { id: 'axe', label: '2 🪓 Axe' },
+                { id: 'pickaxe', label: '3 ⛏️ Pickaxe' },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => selectTool(t.id)}
+                className={`rounded-lg px-2 py-0.5 font-semibold transition ${
+                  activeTool === t.id
+                    ? 'bg-indigo-600 text-white ring-1 ring-indigo-300'
+                    : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {mode === 'survival' && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+              <div className="flex items-center gap-1.5">
+                <span className="font-semibold text-rose-300">HP</span>
+                <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full bg-rose-500 transition-all"
+                    style={{ width: `${playerHp}%` }}
+                  />
+                </div>
+                <span className="font-mono text-[11px] text-slate-300">
+                  {playerHp}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleEatMeat}
+                title="Click or press H to eat Meat (+25 HP)"
+                className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30"
+              >
+                🍖 Meat: {meatCount}
+              </button>
+              <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-pink-200">
+                ♥ Tamed: {tamedCount}
+              </span>
+            </div>
+          )}
+
           <p className="hidden text-[11px] text-slate-400 sm:block">
-            WASD / Arrows to move • Shift to sprint • E / Space to interact
+            {mode === 'survival'
+              ? 'WASD move • 1-3 Tools • F Use Tool • E Feed/Talk • H Eat Meat'
+              : 'WASD move • 1-3 Tools • F Use Tool • E Talk'}
           </p>
         </div>
 
-        {/* Right: Seed & Actions */}
+        {/* Right: Mode, Seed & Actions */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleMode}
+            className={`rounded-xl border px-3 py-2 text-xs font-bold backdrop-blur-md shadow-lg transition ${
+              mode === 'survival'
+                ? 'border-rose-400/40 bg-rose-950/85 text-rose-200 hover:bg-rose-900/85'
+                : 'border-sky-400/30 bg-sky-950/85 text-sky-200 hover:bg-sky-900/85'
+            }`}
+          >
+            Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}
+          </button>
+
           <form
             onSubmit={handleSeedSubmit}
             className="flex items-center gap-1 rounded-xl border border-white/10 bg-slate-900/80 p-1.5 backdrop-blur-md shadow-lg"
@@ -611,7 +1036,7 @@ export function GameView() {
               onChange={(e) => setSeedInput(e.target.value)}
               placeholder="World seed..."
               aria-label="World seed"
-              className="w-28 rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400 sm:w-36"
+              className="w-24 rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400 sm:w-32"
             />
             <button
               type="submit"
@@ -658,7 +1083,7 @@ export function GameView() {
 
       {/* Cozy Toast / Dialogue */}
       {toast && (
-        <div className="pointer-events-none fixed inset-x-0 top-20 z-30 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 top-24 z-30 flex justify-center px-4">
           <div className="max-w-md rounded-2xl border border-white/15 bg-slate-900/95 px-4 py-2.5 text-center text-sm text-slate-100 shadow-2xl backdrop-blur-md">
             {toast}
           </div>
@@ -667,8 +1092,11 @@ export function GameView() {
 
       {/* Mobile Touch Controls */}
       <TouchControls
+        mode={mode}
+        activeTool={activeTool}
         onDirectionChange={handleDirectionChange}
         onInteract={handleInteract}
+        onUseTool={handleUseTool}
         canInteract={Boolean(nearbyPrompt)}
       />
 

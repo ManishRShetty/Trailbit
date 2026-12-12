@@ -17,8 +17,14 @@ export function loadSaveState(): SaveState | null {
     ) {
       return {
         seed: parsed.seed,
+        mode: parsed.mode === 'survival' ? 'survival' : 'explorer',
         playerX: parsed.playerX,
         playerY: parsed.playerY,
+        playerHp: typeof parsed.playerHp === 'number' ? parsed.playerHp : 100,
+        meatCount: typeof parsed.meatCount === 'number' ? parsed.meatCount : 0,
+        tamedCompanions: Array.isArray(parsed.tamedCompanions)
+          ? parsed.tamedCompanions
+          : [],
         discoveries: parsed.discoveries,
       };
     }

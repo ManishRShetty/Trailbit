@@ -1,4 +1,4 @@
-import { classifyBiome, CRITTER_CATALOG } from './biomes';
+import { classifyBiome, CRITTER_CATALOG, getCritterStats } from './biomes';
 import { fbm2D, hash2D, hashString, mulberry32 } from './noise';
 import {
   BiomeId,
@@ -235,6 +235,7 @@ export class InfiniteWorldGenerator {
       if (!tile.solid) {
         const kind = pickCritterForBiome(tile.biome, chunkRng());
         const def = CRITTER_CATALOG[kind];
+        const stats = getCritterStats(kind);
         if (tile.biome === 'ocean' && !def.canSwim && !def.canFly) {
           continue;
         }
@@ -253,6 +254,11 @@ export class InfiniteWorldGenerator {
           stateTimer: 0.4 + chunkRng() * 1.5,
           alive: true,
           respawnTimer: 0,
+          hp: stats.maxHp,
+          maxHp: stats.maxHp,
+          friendship: 0,
+          tamed: false,
+          attackCooldown: 0,
         });
       }
     }

@@ -58,13 +58,19 @@ export type CritterId =
   | 'wolf'
   | 'penguin';
 
+export type GameMode = 'explorer' | 'survival';
+
+export type ToolId = 'knife' | 'axe' | 'pickaxe';
+
 export type AnimalBehaviorState =
   | 'idle'
   | 'wander'
   | 'ambush'
   | 'chase'
   | 'flee'
-  | 'rest';
+  | 'rest'
+  | 'attack_player'
+  | 'follow_player';
 
 export type DiscoveryCategory = 'biome' | 'structure' | 'critter';
 
@@ -94,6 +100,11 @@ export interface WorldEntity {
   targetEntityId?: string;
   alive: boolean;
   respawnTimer: number;
+  hp: number;
+  maxHp: number;
+  friendship: number; // 0..100
+  tamed: boolean;
+  attackCooldown: number;
 }
 
 export interface Chunk {
@@ -112,9 +123,21 @@ export interface DiscoveryEntry {
   discoveredAt: number;
 }
 
+export interface TamedCompanionSave {
+  id: string;
+  kind: CritterId;
+  name: string;
+  x: number;
+  y: number;
+}
+
 export interface SaveState {
   seed: string;
+  mode: GameMode;
   playerX: number;
   playerY: number;
+  playerHp: number;
+  meatCount: number;
+  tamedCompanions: TamedCompanionSave[];
   discoveries: Record<string, DiscoveryEntry>;
 }
