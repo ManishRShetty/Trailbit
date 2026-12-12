@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BIOME_CATALOG,
@@ -932,6 +933,14 @@ export function GameView() {
         {/* Left: Game Title, Biome, Survival Stats */}
         <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 backdrop-blur-md shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
+            <Image
+              src="/trailbitlogo.png"
+              alt="Trailbit Logo"
+              width={22}
+              height={22}
+              unoptimized
+              className="rounded-md"
+            />
             <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-300">
               Trailbit
             </span>

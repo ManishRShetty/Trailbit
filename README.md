@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./public/trailbitlogo.png" alt="Trailbit Logo" width="120" />
+</p>
+
 # Trailbit
 
 **Trailbit** is an infinite, procedurally generated 2D top-down exploration and survival game built with **Next.js**, **TypeScript**, **Tailwind CSS**, and **HTML5 Canvas 2D**.

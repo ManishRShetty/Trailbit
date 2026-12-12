@@ -15,6 +15,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Trailbit — Infinite 2D Cozy Explorer",
   description: "A 16-bit style infinite procedural 2D cozy exploration game built with Next.js.",
+  icons: {
+    icon: "/trailbitlogo.png",
+    apple: "/trailbitlogo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
