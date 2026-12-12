@@ -110,6 +110,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'OAK',
       inset: 0.08,
     },
+    sheet: {
+      src: '/sprites/oaktree.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 32,
+    },
   },
   pine_tree: {
     id: 'pine_tree',
