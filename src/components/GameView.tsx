@@ -3,12 +3,17 @@
 import Image from 'next/image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ALL_KEY_IDS,
+  BOSS_CATALOG,
+} from '@/game/bosses';
+import {
   BIOME_CATALOG,
   CRITTER_CATALOG,
   getCritterStats,
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
 import { updateEcosystem } from '@/game/ecology';
+import { pickLoreForTile } from '@/game/lore';
 import {
   drawAnimalOverlays,
   drawSprite,
@@ -18,8 +23,10 @@ import {
 import { loadSaveState, saveGameState } from '@/game/storage';
 import {
   BiomeId,
+  CritterId,
   DiscoveryEntry,
   GameMode,
+  KeyId,
   PropId,
   TamedCompanionSave,
   ToolId,
@@ -40,6 +47,7 @@ const SPRINT_MULT = 1.65;
 const SWIM_SHALLOW_MULT = 0.42;
 const SWIM_DEEP_MULT = 0.3;
 const KNIFE_DAMAGE = 25;
+const MAX_SQUAD = 6;
 
 const AXE_PROPS = new Set<PropId>([
   'oak_tree',
@@ -80,6 +88,10 @@ export function GameView() {
   const activeToolRef = useRef<ToolId>('knife');
   const meatRef = useRef(0);
   const tamedCompanionsRef = useRef<WorldEntity[]>([]);
+  const reserveCompanionsRef = useRef<TamedCompanionSave[]>([]);
+  const collectedKeysRef = useRef<KeyId[]>([]);
+  const hunterDefeatedRef = useRef(false);
+  const activeHunterRef = useRef<WorldEntity | null>(null);
   const slashAnimRef = useRef<{ active: boolean; timer: number; tool: ToolId }>({
     active: false,
     timer: 0,
@@ -104,6 +116,8 @@ export function GameView() {
   const [playerHp, setPlayerHp] = useState(100);
   const [meatCount, setMeatCount] = useState(0);
   const [tamedCount, setTamedCount] = useState(0);
+  const [collectedKeys, setCollectedKeys] = useState<KeyId[]>([]);
+  const [hunterDefeated, setHunterDefeated] = useState(false);
   const [coords, setCoords] = useState({ x: 0, y: 0 });
   const [currentBiome, setCurrentBiome] = useState<BiomeId>('meadow');
   const [isSwimming, setIsSwimming] = useState(false);
@@ -143,7 +157,7 @@ export function GameView() {
   const serializeTamed = (): TamedCompanionSave[] =>
     tamedCompanionsRef.current.map((c) => ({
       id: c.id,
-      kind: c.kind,
+      kind: c.kind as CritterId,
       name: c.name,
       x: c.x,
       y: c.y,
@@ -157,7 +171,10 @@ export function GameView() {
       savedMode?: GameMode,
       savedHp?: number,
       savedMeat?: number,
-      savedTamed?: TamedCompanionSave[]
+      savedTamed?: TamedCompanionSave[],
+      savedReserve?: TamedCompanionSave[],
+      savedKeys?: KeyId[],
+      savedHunterDefeated?: boolean
     ) => {
       const gen = new InfiniteWorldGenerator(nextSeed);
       worldRef.current = gen;
@@ -165,6 +182,8 @@ export function GameView() {
       const nextMode = savedMode ?? modeRef.current;
       const nextHp = savedHp ?? 100;
       const nextMeat = savedMeat ?? 0;
+      const nextKeys = savedKeys ?? [];
+      const nextHunterDefeated = Boolean(savedHunterDefeated);
 
       playerRef.current = {
         x: spawn.x,
@@ -174,8 +193,12 @@ export function GameView() {
       };
       modeRef.current = nextMode;
       meatRef.current = nextMeat;
+      reserveCompanionsRef.current = savedReserve ?? [];
+      collectedKeysRef.current = nextKeys;
+      hunterDefeatedRef.current = nextHunterDefeated;
+      activeHunterRef.current = null;
 
-      tamedCompanionsRef.current = (savedTamed ?? []).map((t) => {
+      tamedCompanionsRef.current = (savedTamed ?? []).slice(0, MAX_SQUAD).map((t) => {
         const stats = getCritterStats(t.kind);
         return {
           id: t.id,
@@ -209,6 +232,8 @@ export function GameView() {
       setPlayerHp(nextHp);
       setMeatCount(nextMeat);
       setTamedCount(tamedCompanionsRef.current.length);
+      setCollectedKeys(nextKeys);
+      setHunterDefeated(nextHunterDefeated);
       setCoords({ x: Math.floor(spawn.x), y: Math.floor(spawn.y) });
 
       const startTile = gen.getTile(Math.floor(spawn.x), Math.floor(spawn.y));
@@ -229,6 +254,9 @@ export function GameView() {
         playerHp: nextHp,
         meatCount: nextMeat,
         tamedCompanions: serializeTamed(),
+        reserveCompanions: reserveCompanionsRef.current,
+        collectedKeys: collectedKeysRef.current,
+        hunterDefeated: hunterDefeatedRef.current,
         discoveries: discoveriesRef.current,
       });
     },
@@ -247,7 +275,10 @@ export function GameView() {
           saved.mode,
           saved.playerHp,
           saved.meatCount,
-          saved.tamedCompanions
+          saved.tamedCompanions,
+          saved.reserveCompanions,
+          saved.collectedKeys,
+          saved.hunterDefeated
         );
       } else {
         initWorld('cozy-meadow');
@@ -322,32 +353,96 @@ export function GameView() {
 
     const { cx, cy } = worldToChunk(tx, ty);
     let closest: WorldEntity | null = null;
-    let closestDist = 1.95;
+    let closestDist = 2.05;
 
+    const candidates: WorldEntity[] = [];
+    if (activeHunterRef.current?.alive) {
+      candidates.push(activeHunterRef.current);
+    }
     for (let cyOff = -1; cyOff <= 1; cyOff++) {
       for (let cxOff = -1; cxOff <= 1; cxOff++) {
         const ch = gen.getChunk(cx + cxOff, cy + cyOff);
-        for (const ent of ch.entities) {
-          if (!ent.alive || ent.tamed) continue;
-          const d = Math.hypot(
-            ent.x - playerRef.current.x,
-            ent.y - playerRef.current.y
-          );
-          if (d < closestDist) {
-            closestDist = d;
-            closest = ent;
-          }
-        }
+        candidates.push(...ch.entities);
+      }
+    }
+
+    for (const ent of candidates) {
+      if (!ent.alive || ent.tamed) continue;
+      const d = Math.hypot(
+        ent.x - playerRef.current.x,
+        ent.y - playerRef.current.y
+      );
+      if (d < closestDist) {
+        closestDist = d;
+        closest = ent;
       }
     }
 
     if (!closest) return;
 
-    closest.hp = Math.max(0, closest.hp - KNIFE_DAMAGE);
+    const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
+    closest.hp = Math.max(0, closest.hp - knifeDmg);
     if (closest.hp <= 0) {
       closest.alive = false;
+      if (closest.isBoss && closest.bossId) {
+        const bDef = BOSS_CATALOG[closest.bossId];
+        if (closest.bossId === 'apex_hunter') {
+          hunterDefeatedRef.current = true;
+          setHunterDefeated(true);
+          activeHunterRef.current = null;
+          showToast(
+            'Victory! You defeated the Apex Human Hunter and saved the wilds of Trailbit!'
+          );
+          return;
+        }
+        if (bDef.keyId && !collectedKeysRef.current.includes(bDef.keyId)) {
+          collectedKeysRef.current = [...collectedKeysRef.current, bDef.keyId];
+          setCollectedKeys(collectedKeysRef.current);
+          const allDone =
+            collectedKeysRef.current.length >= ALL_KEY_IDS.length &&
+            !hunterDefeatedRef.current;
+
+          if (allDone && !activeHunterRef.current) {
+            const hDef = BOSS_CATALOG.apex_hunter;
+            activeHunterRef.current = {
+              id: 'boss:apex_hunter',
+              kind: 'apex_hunter',
+              name: hDef.name,
+              x: playerRef.current.x + 8,
+              y: playerRef.current.y + 8,
+              homeX: playerRef.current.x,
+              homeY: playerRef.current.y,
+              vx: 0,
+              vy: 0,
+              facing: 'down',
+              state: 'attack_player',
+              stateTimer: 1,
+              alive: true,
+              respawnTimer: 0,
+              hp: hDef.maxHp,
+              maxHp: hDef.maxHp,
+              friendship: 0,
+              tamed: false,
+              attackCooldown: 0,
+              isBoss: true,
+              bossId: 'apex_hunter',
+            };
+            showToast(
+              `Claimed ${bDef.keyName}! All 6 Keys united — ${hDef.taunt}`
+            );
+          } else {
+            showToast(
+              `Defeated ${bDef.name}! Obtained ${bDef.keyName} (+5 Knife DMG)!`
+            );
+          }
+        } else {
+          showToast(`Defeated ${bDef.name}!`);
+        }
+        return;
+      }
+
       closest.respawnTimer = 25;
-      const stats = getCritterStats(closest.kind);
+      const stats = getCritterStats(closest.kind as CritterId);
       if (stats.meatDrop > 0) {
         meatRef.current += stats.meatDrop;
         setMeatCount(meatRef.current);
@@ -367,20 +462,22 @@ export function GameView() {
     if (target.type === 'structure' && target.tile?.structure) {
       const sId = target.tile.structure;
       const info = STRUCTURE_CATALOG[sId];
+      const lore = pickLoreForTile(sId, target.tile.x, target.tile.y);
       const isNew = recordDiscovery(`structure:${sId}`, {
         id: sId,
         category: 'structure',
         name: info.name,
         description: info.description,
       });
-      showToast(
-        isNew
-          ? `Discovered ${info.name}! ${info.interactionText}`
-          : info.interactionText
-      );
+      showToast(isNew ? `Discovered ${info.name}! ${lore}` : lore);
     } else if (target.type === 'critter' && target.entity) {
       const ent = target.entity;
-      const cId = ent.kind;
+      if (ent.isBoss && ent.bossId) {
+        const bDef = BOSS_CATALOG[ent.bossId];
+        showToast(bDef.taunt);
+        return;
+      }
+      const cId = ent.kind as CritterId;
       const info = CRITTER_CATALOG[cId];
       const stats = getCritterStats(cId);
 
@@ -410,19 +507,32 @@ export function GameView() {
           ent.friendship = 100;
           ent.state = 'follow_player';
 
-          // Move companion into persistent tamed list & remove from chunk list
+          // Move companion into persistent 6-squad (or Reserve if full)
           const gen = worldRef.current;
           if (gen) {
             const { cx, cy } = worldToChunk(Math.floor(ent.x), Math.floor(ent.y));
             const ch = gen.getChunk(cx, cy);
             ch.entities = ch.entities.filter((e) => e.id !== ent.id);
           }
-          tamedCompanionsRef.current.push(ent);
-          setTamedCount(tamedCompanionsRef.current.length);
 
-          showToast(
-            `${ent.name} is now permanently tamed! It will follow and protect you!`
-          );
+          if (tamedCompanionsRef.current.length < MAX_SQUAD) {
+            tamedCompanionsRef.current.push(ent);
+            setTamedCount(tamedCompanionsRef.current.length);
+            showToast(
+              `${ent.name} joined your Squad (${tamedCompanionsRef.current.length}/${MAX_SQUAD})! It will follow and protect you!`
+            );
+          } else {
+            reserveCompanionsRef.current.push({
+              id: ent.id,
+              kind: ent.kind as CritterId,
+              name: ent.name,
+              x: ent.x,
+              y: ent.y,
+            });
+            showToast(
+              `${ent.name} tamed! Squad is full (${MAX_SQUAD}/${MAX_SQUAD}) — sent to Reserve Camp.`
+            );
+          }
         } else {
           showToast(
             `Fed ${ent.name}! Friendship: ${Math.round(ent.friendship)}/100 (keep feeding before it fades!)`
@@ -498,6 +608,9 @@ export function GameView() {
         playerHp: playerRef.current.hp,
         meatCount: meatRef.current,
         tamedCompanions: serializeTamed(),
+        reserveCompanions: reserveCompanionsRef.current,
+        collectedKeys: collectedKeysRef.current,
+        hunterDefeated: hunterDefeatedRef.current,
         discoveries: discoveriesRef.current,
       });
     }, 3000);
@@ -533,7 +646,11 @@ export function GameView() {
           const ch = gen.getChunk(cx + cxOff, cy + cyOff);
           for (const ent of ch.entities) {
             if (!ent.alive) continue;
-            if (CRITTER_CATALOG[ent.kind].canFly) continue;
+            const canFly =
+              ent.isBoss && ent.bossId
+                ? Boolean(BOSS_CATALOG[ent.bossId].canFly)
+                : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
+            if (canFly) continue;
             const nextDist = Math.hypot(wx - ent.x, wy - ent.y);
             if (nextDist < hitDist) {
               const curDist = Math.hypot(
@@ -640,6 +757,9 @@ export function GameView() {
         const maxCy = Math.floor(maxTileY / CHUNK_SIZE);
 
         const visibleEntities: WorldEntity[] = [...tamedCompanionsRef.current];
+        if (activeHunterRef.current?.alive) {
+          visibleEntities.push(activeHunterRef.current);
+        }
         const visibleChunks = [];
         for (let cy = minCy; cy <= maxCy; cy++) {
           for (let cx = minCx; cx <= maxCx; cx++) {
@@ -750,11 +870,14 @@ export function GameView() {
             const entTile = gen.getTile(Math.floor(ent.x), Math.floor(ent.y));
             const entInWater =
               entTile.tile === 'water' || entTile.tile === 'deep_water';
-            const entDef = CRITTER_CATALOG[ent.kind];
+            const canFly =
+              ent.isBoss && ent.bossId
+                ? Boolean(BOSS_CATALOG[ent.bossId].canFly)
+                : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
             renderables.push({
               sortY: ent.y,
               draw: () => {
-                if (entInWater && !entDef.canFly) {
+                if (entInWater && !canFly) {
                   drawSwimRipple(ctx, sx, sy, TILE_PX, timeSec);
                 }
                 drawSprite(ctx, ent.kind, sx, sy, TILE_PX, showLabelsRef.current);
@@ -860,7 +983,15 @@ export function GameView() {
             );
             if (d < bestDist) {
               bestDist = d;
-              const stats = getCritterStats(ent.kind);
+              if (ent.isBoss) {
+                bestTarget = {
+                  type: 'critter',
+                  entity: ent,
+                  label: `F: Fight Boss (${ent.name})`,
+                };
+                continue;
+              }
+              const stats = getCritterStats(ent.kind as CritterId);
               let actionLabel = `Press E / Talk: ${ent.name}`;
               if (
                 modeRef.current === 'survival' &&
@@ -1030,7 +1161,11 @@ export function GameView() {
                 🍖 Meat: {meatCount}
               </button>
               <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-pink-200">
-                ♥ Tamed: {tamedCount}
+                ♥ Squad: {tamedCount}/{MAX_SQUAD}
+              </span>
+              <span className="rounded bg-yellow-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-yellow-200">
+                🗝️ Keys: {collectedKeys.length}/{ALL_KEY_IDS.length}
+                {hunterDefeated ? ' ★' : ''}
               </span>
             </div>
           )}
@@ -1135,6 +1270,8 @@ export function GameView() {
         open={logOpen}
         onClose={() => setLogOpen(false)}
         discoveries={discoveries}
+        collectedKeys={collectedKeys}
+        hunterDefeated={hunterDefeated}
       />
 
       {/* Subtle Seed Footer on Desktop */}

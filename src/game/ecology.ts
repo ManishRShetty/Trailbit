@@ -1,5 +1,6 @@
+import { BOSS_CATALOG } from './bosses';
 import { CRITTER_CATALOG, getCritterStats } from './biomes';
-import { GameMode, WorldEntity } from './types';
+import { CritterId, GameMode, WorldEntity } from './types';
 import { InfiniteWorldGenerator } from './worldGen';
 
 export interface WildlifeEvent {
@@ -24,17 +25,46 @@ function updateFacing(ent: WorldEntity, dx: number, dy: number): void {
   }
 }
 
+function getEntityMeta(ent: WorldEntity) {
+  if (ent.isBoss && ent.bossId) {
+    const b = BOSS_CATALOG[ent.bossId];
+    return {
+      speed: b.speed,
+      chaseSpeed: b.chaseSpeed,
+      canSwim: Boolean(b.canSwim),
+      canFly: Boolean(b.canFly),
+      hunts: [] as CritterId[],
+      ambushPredator: false,
+      hostileInSurvival: true,
+      attackDamage: b.attackDamage,
+    };
+  }
+  const cId = ent.kind as CritterId;
+  const def = CRITTER_CATALOG[cId];
+  const stats = getCritterStats(cId);
+  return {
+    speed: def.speed,
+    chaseSpeed: def.chaseSpeed,
+    canSwim: Boolean(def.canSwim),
+    canFly: Boolean(def.canFly),
+    hunts: def.hunts,
+    ambushPredator: Boolean(def.ambushPredator),
+    hostileInSurvival: stats.hostileInSurvival,
+    attackDamage: stats.attackDamage,
+  };
+}
+
 function canAnimalStep(
   gen: InfiniteWorldGenerator,
   ent: WorldEntity,
   nx: number,
   ny: number
 ): boolean {
-  const def = CRITTER_CATALOG[ent.kind];
-  if (def.canFly || ent.tamed) return true;
+  const meta = getEntityMeta(ent);
+  if (meta.canFly || ent.tamed || ent.bossId === 'apex_hunter') return true;
   const tile = gen.getTile(Math.floor(nx), Math.floor(ny));
   if (tile.solid) return false;
-  if (tile.biome === 'ocean' && !def.canSwim) return false;
+  if (tile.biome === 'ocean' && !meta.canSwim) return false;
   return true;
 }
 
@@ -46,10 +76,10 @@ export function updateEcosystem(
 ): void {
   for (const ent of entities) {
     if (!ent.alive) {
-      if (ent.tamed) continue;
+      if (ent.tamed || ent.isBoss) continue;
       ent.respawnTimer -= dt;
       if (ent.respawnTimer <= 0) {
-        const stats = getCritterStats(ent.kind);
+        const stats = getCritterStats(ent.kind as CritterId);
         ent.alive = true;
         ent.hp = stats.maxHp;
         ent.maxHp = stats.maxHp;
@@ -62,8 +92,8 @@ export function updateEcosystem(
       continue;
     }
 
-    const def = CRITTER_CATALOG[ent.kind];
-    const stats = getCritterStats(ent.kind);
+    const def = getEntityMeta(ent);
+    const stats = def;
     ent.stateTimer -= dt;
     if (ent.attackCooldown > 0) {
       ent.attackCooldown -= dt;
@@ -82,17 +112,17 @@ export function updateEcosystem(
         ent.y = ctx.playerY + 1.2;
       }
 
-      // Look for nearby hostile threats to defend the player
+      // Look for nearby hostile threats (including bosses!) to defend the player
       let threat: WorldEntity | null = null;
-      let threatDist = 7.0;
+      let threatDist = 8.0;
       for (const other of entities) {
         if (!other.alive || other.tamed || other.id === ent.id) continue;
-        const otherStats = getCritterStats(other.kind);
+        const otherMeta = getEntityMeta(other);
         const isThreat =
           other.state === 'attack_player' ||
           (ctx.mode === 'survival' &&
-            otherStats.hostileInSurvival &&
-            Math.hypot(other.x - ctx.playerX, other.y - ctx.playerY) < 5.5);
+            otherMeta.hostileInSurvival &&
+            Math.hypot(other.x - ctx.playerX, other.y - ctx.playerY) < 6.0);
         if (!isThreat) continue;
 
         const d = Math.hypot(other.x - ent.x, other.y - ent.y);
@@ -143,16 +173,18 @@ export function updateEcosystem(
       continue;
     }
 
-    // 1. Survival mode: hostile wild animals attack player if nearby (unless calmed by feeding)
+    // 1. Survival mode: hostile wild animals & bosses attack player if nearby
+    const aggroRange = ent.bossId === 'apex_hunter' ? 24.0 : ent.isBoss ? 7.5 : 6.0;
+    const hitRange = ent.isBoss ? 1.15 : 0.95;
     if (
       ctx.mode === 'survival' &&
       stats.hostileInSurvival &&
       ent.friendship < 40
     ) {
       const distToPlayer = Math.hypot(ctx.playerX - ent.x, ctx.playerY - ent.y);
-      if (distToPlayer < 6.0) {
+      if (distToPlayer < aggroRange) {
         ent.state = 'attack_player';
-        if (distToPlayer < 0.95) {
+        if (distToPlayer < hitRange) {
           if (ent.attackCooldown <= 0) {
             ctx.onPlayerDamaged(stats.attackDamage, ent.name);
             ent.attackCooldown = 1.25;
@@ -175,19 +207,21 @@ export function updateEcosystem(
     // 2. Check if a predator that hunts this animal is nearby -> FLEE
     let nearestPredator: WorldEntity | null = null;
     let nearestPredDist = 5.5;
-    for (const other of entities) {
-      if (!other.alive || other.tamed || other.id === ent.id) continue;
-      const otherDef = CRITTER_CATALOG[other.kind];
-      if (
-        otherDef.hunts.includes(ent.kind) &&
-        (other.state === 'chase' ||
-          other.state === 'ambush' ||
-          other.state === 'wander')
-      ) {
-        const d = Math.hypot(other.x - ent.x, other.y - ent.y);
-        if (d < nearestPredDist) {
-          nearestPredDist = d;
-          nearestPredator = other;
+    if (!ent.isBoss) {
+      for (const other of entities) {
+        if (!other.alive || other.tamed || other.id === ent.id || other.isBoss) continue;
+        const otherMeta = getEntityMeta(other);
+        if (
+          otherMeta.hunts.includes(ent.kind as CritterId) &&
+          (other.state === 'chase' ||
+            other.state === 'ambush' ||
+            other.state === 'wander')
+        ) {
+          const d = Math.hypot(other.x - ent.x, other.y - ent.y);
+          if (d < nearestPredDist) {
+            nearestPredDist = d;
+            nearestPredator = other;
+          }
         }
       }
     }
@@ -213,8 +247,8 @@ export function updateEcosystem(
       let nearestPreyDist = 7.5;
 
       for (const other of entities) {
-        if (!other.alive || other.tamed || other.id === ent.id) continue;
-        if (!def.hunts.includes(other.kind)) continue;
+        if (!other.alive || other.tamed || other.isBoss || other.id === ent.id) continue;
+        if (!def.hunts.includes(other.kind as CritterId)) continue;
         const d = Math.hypot(other.x - ent.x, other.y - ent.y);
         if (d < nearestPreyDist) {
           nearestPreyDist = d;
@@ -320,7 +354,7 @@ export function updateEcosystem(
   const minPlayerDist = 0.62;
   for (const ent of entities) {
     if (!ent.alive) continue;
-    if (CRITTER_CATALOG[ent.kind].canFly) continue;
+    if (getEntityMeta(ent).canFly) continue;
     const dx = ent.x - ctx.playerX;
     const dy = ent.y - ctx.playerY;
     const dist = Math.hypot(dx, dy);

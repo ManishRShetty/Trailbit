@@ -25,6 +25,13 @@ export function loadSaveState(): SaveState | null {
         tamedCompanions: Array.isArray(parsed.tamedCompanions)
           ? parsed.tamedCompanions
           : [],
+        reserveCompanions: Array.isArray(parsed.reserveCompanions)
+          ? parsed.reserveCompanions
+          : [],
+        collectedKeys: Array.isArray(parsed.collectedKeys)
+          ? parsed.collectedKeys
+          : [],
+        hunterDefeated: Boolean(parsed.hunterDefeated),
         discoveries: parsed.discoveries,
       };
     }

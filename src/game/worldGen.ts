@@ -1,3 +1,4 @@
+import { BIOME_BOSS_MAP, BOSS_CATALOG } from './bosses';
 import { classifyBiome, CRITTER_CATALOG, getCritterStats } from './biomes';
 import { fbm2D, hash2D, hashString, mulberry32 } from './noise';
 import {
@@ -225,8 +226,108 @@ export class InfiniteWorldGenerator {
       }
     }
 
-    // Spawn 1-3 animals per chunk so ecosystems & predator/prey interactions happen naturally
     const entities: WorldEntity[] = [];
+
+    // ~6% chance per non-origin chunk to spawn a Biome Boss Lair
+    const distFromOriginChunks = Math.hypot(cx, cy);
+    if (distFromOriginChunks >= 1.5 && chunkRng() < 0.06) {
+      const lx = Math.floor(CHUNK_SIZE / 2);
+      const ly = Math.floor(CHUNK_SIZE / 2);
+      const center = tiles[ly * CHUNK_SIZE + lx];
+      const bossId = BIOME_BOSS_MAP[center.biome];
+      if (bossId && !center.solid) {
+        const bDef = BOSS_CATALOG[bossId];
+        center.prop = null;
+        center.structure = null;
+        entities.push({
+          id: `${key}:boss:${bossId}`,
+          kind: bossId,
+          name: bDef.name,
+          x: center.x + 0.5,
+          y: center.y + 0.5,
+          homeX: center.x + 0.5,
+          homeY: center.y + 0.5,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'idle',
+          stateTimer: 1.0,
+          alive: true,
+          respawnTimer: 0,
+          hp: bDef.maxHp,
+          maxHp: bDef.maxHp,
+          friendship: 0,
+          tamed: false,
+          attackCooldown: 0,
+          isBoss: true,
+          bossId,
+        });
+
+        // Elder Tiger lair comes with a tiger guard
+        if (bossId === 'elder_tiger') {
+          const gTile = tiles[(ly + 1) * CHUNK_SIZE + (lx + 1)];
+          if (gTile && !gTile.solid) {
+            const tDef = CRITTER_CATALOG.tiger;
+            const tStats = getCritterStats('tiger');
+            entities.push({
+              id: `${key}:guard:tiger`,
+              kind: 'tiger',
+              name: tDef.name,
+              x: gTile.x + 0.5,
+              y: gTile.y + 0.5,
+              homeX: gTile.x + 0.5,
+              homeY: gTile.y + 0.5,
+              vx: 0,
+              vy: 0,
+              facing: 'down',
+              state: 'idle',
+              stateTimer: 0.8,
+              alive: true,
+              respawnTimer: 0,
+              hp: tStats.maxHp,
+              maxHp: tStats.maxHp,
+              friendship: 0,
+              tamed: false,
+              attackCooldown: 0,
+            });
+          }
+        }
+      }
+    }
+
+    // Rare Easter Egg: Clever Chimpanzee (~3% chance in forest or meadow)
+    if (chunkRng() < 0.03) {
+      const lx = 4 + Math.floor(chunkRng() * (CHUNK_SIZE - 8));
+      const ly = 4 + Math.floor(chunkRng() * (CHUNK_SIZE - 8));
+      const tile = tiles[ly * CHUNK_SIZE + lx];
+      if (!tile.solid && (tile.biome === 'forest' || tile.biome === 'meadow')) {
+        const cDef = CRITTER_CATALOG.chimpanzee;
+        const cStats = getCritterStats('chimpanzee');
+        entities.push({
+          id: `${key}:easter:chimp`,
+          kind: 'chimpanzee',
+          name: cDef.name,
+          x: tile.x + 0.5,
+          y: tile.y + 0.5,
+          homeX: tile.x + 0.5,
+          homeY: tile.y + 0.5,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'idle',
+          stateTimer: 1.0,
+          alive: true,
+          respawnTimer: 0,
+          hp: cStats.maxHp,
+          maxHp: cStats.maxHp,
+          friendship: 0,
+          tamed: false,
+          attackCooldown: 0,
+        });
+      }
+    }
+
+    // Spawn 1-3 animals per chunk so ecosystems & predator/prey interactions happen naturally
     const animalCount = 1 + Math.floor(chunkRng() * 3);
     for (let i = 0; i < animalCount; i++) {
       const lx = 2 + Math.floor(chunkRng() * (CHUNK_SIZE - 4));

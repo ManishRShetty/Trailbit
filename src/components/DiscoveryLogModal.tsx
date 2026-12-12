@@ -6,18 +6,23 @@ import {
   CRITTER_CATALOG,
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
-import { DiscoveryEntry } from '@/game/types';
+import { BOSS_CATALOG } from '@/game/bosses';
+import { DiscoveryEntry, KeyId } from '@/game/types';
 
 interface DiscoveryLogModalProps {
   open: boolean;
   onClose: () => void;
   discoveries: Record<string, DiscoveryEntry>;
+  collectedKeys: KeyId[];
+  hunterDefeated: boolean;
 }
 
 export function DiscoveryLogModal({
   open,
   onClose,
   discoveries,
+  collectedKeys,
+  hunterDefeated,
 }: DiscoveryLogModalProps) {
   if (!open) return null;
 
@@ -55,6 +60,49 @@ export function DiscoveryLogModal({
             Close
           </button>
         </div>
+
+        {/* Boss Guardians & Keys */}
+        <section className="mb-5">
+          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-yellow-400">
+            Biome Guardians &amp; Keys ({collectedKeys.length}/6)
+          </h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Object.values(BOSS_CATALOG).map((boss) => {
+              const unlocked =
+                boss.id === 'apex_hunter'
+                  ? hunterDefeated
+                  : Boolean(boss.keyId && collectedKeys.includes(boss.keyId));
+              return (
+                <div
+                  key={boss.id}
+                  className={`rounded-xl border p-3 ${
+                    unlocked
+                      ? 'border-yellow-500/40 bg-slate-800/80'
+                      : 'border-white/5 bg-slate-950/50 opacity-75'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">
+                      {boss.name}
+                    </span>
+                    <span className="rounded bg-yellow-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-300">
+                      {unlocked
+                        ? boss.keyName ?? 'Defeated ★'
+                        : boss.keyName ?? 'Final Boss'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {unlocked
+                      ? boss.description
+                      : boss.id === 'apex_hunter'
+                      ? 'Appears once all 6 Biome Keys are united.'
+                      : `Defeat this Guardian in ${boss.biome.replace('_', ' ')} to claim its Key.`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         {/* Biomes */}
         <section className="mb-5">

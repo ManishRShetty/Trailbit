@@ -270,6 +270,16 @@ export const CRITTER_CATALOG: Record<CritterId, CritterDefinition> = {
     chaseSpeed: 2.0,
     canSwim: true,
   },
+  chimpanzee: {
+    name: 'Clever Chimpanzee',
+    description:
+      'A rare, real-life inspired Easter Egg chimp! Curious, expressive, and full of tricks.',
+    greeting:
+      'Easter Egg! The chimpanzee hoots, claps its hands, and mimics your pose!',
+    hunts: [],
+    speed: 1.6,
+    chaseSpeed: 2.8,
+  },
 };
 
 export interface CritterCombatStats {
@@ -302,6 +312,7 @@ const CRITTER_STATS_OVERRIDES: Partial<Record<CritterId, Partial<CritterCombatSt
   snow_owl: { maxHp: 45, hostileInSurvival: false, attackDamage: 9, tameable: true, meatDrop: 1 },
   wolf: { maxHp: 75, hostileInSurvival: true, attackDamage: 14, tameable: true, meatDrop: 2 },
   tiger: { maxHp: 100, hostileInSurvival: true, attackDamage: 18, tameable: true, meatDrop: 3 },
+  chimpanzee: { maxHp: 60, hostileInSurvival: false, attackDamage: 0, tameable: false, meatDrop: 0 },
 };
 
 export function getCritterStats(id: CritterId): CritterCombatStats {

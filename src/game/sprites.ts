@@ -1,5 +1,6 @@
 import {
   AnimalBehaviorState,
+  BossId,
   CritterId,
   PropId,
   StructureId,
@@ -12,6 +13,7 @@ export type SpriteKey =
   | PropId
   | StructureId
   | CritterId
+  | BossId
   | 'player';
 
 export interface PlaceholderStyle {
@@ -356,6 +358,47 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#0f172a', border: '#f8fafc', accent: '#fb923c', label: 'PNG', inset: 0.22 },
   },
+  chimpanzee: {
+    id: 'chimpanzee',
+    gridSize: 16,
+    placeholder: { bg: '#713f12', border: '#facc15', accent: '#fde68a', label: 'CHMP', inset: 0.18 },
+  },
+  // Bosses (rendered larger with gold/crimson borders)
+  abyssal_shark: {
+    id: 'abyssal_shark',
+    gridSize: 32,
+    placeholder: { bg: '#1e3a8a', border: '#facc15', accent: '#f8fafc', label: 'SHARK', inset: 0.04 },
+  },
+  giant_crocodile: {
+    id: 'giant_crocodile',
+    gridSize: 32,
+    placeholder: { bg: '#14532d', border: '#facc15', accent: '#bef264', label: 'CROC', inset: 0.04 },
+  },
+  elder_tiger: {
+    id: 'elder_tiger',
+    gridSize: 32,
+    placeholder: { bg: '#ea580c', border: '#facc15', accent: '#1c1917', label: 'ETGR', inset: 0.04 },
+  },
+  dune_lion: {
+    id: 'dune_lion',
+    gridSize: 32,
+    placeholder: { bg: '#d97706', border: '#facc15', accent: '#fef08a', label: 'LION', inset: 0.04 },
+  },
+  frost_alpha_wolf: {
+    id: 'frost_alpha_wolf',
+    gridSize: 32,
+    placeholder: { bg: '#475569', border: '#facc15', accent: '#e0f2fe', label: 'AWLF', inset: 0.04 },
+  },
+  sky_sovereign_eagle: {
+    id: 'sky_sovereign_eagle',
+    gridSize: 32,
+    placeholder: { bg: '#78350f', border: '#facc15', accent: '#fde047', label: 'SEGL', inset: 0.04 },
+  },
+  apex_hunter: {
+    id: 'apex_hunter',
+    gridSize: 32,
+    placeholder: { bg: '#991b1b', border: '#facc15', accent: '#fef08a', label: 'HUNTR', inset: 0.06 },
+  },
   player: {
     id: 'player',
     gridSize: 16,
@@ -556,6 +599,22 @@ export function drawAnimalOverlays(
     ctx.fillStyle = '#f472b6';
     ctx.fillRect(barX, topY - 4, Math.floor(barW * ratio), 3);
     topY -= 7;
+  }
+
+  // Boss crown label
+  if (ent.isBoss) {
+    ctx.save();
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    const text = `👑 BOSS`;
+    const tw = ctx.measureText(text).width + 6;
+    ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
+    ctx.fillStyle = '#facc15';
+    ctx.fillText(text, cx, topY - 1);
+    ctx.restore();
+    return;
   }
 
   // Behavior badge

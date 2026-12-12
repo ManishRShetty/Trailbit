@@ -56,7 +56,25 @@ export type CritterId =
   | 'snow_owl'
   | 'arctic_fox'
   | 'wolf'
-  | 'penguin';
+  | 'penguin'
+  | 'chimpanzee';
+
+export type BossId =
+  | 'abyssal_shark'
+  | 'giant_crocodile'
+  | 'elder_tiger'
+  | 'dune_lion'
+  | 'frost_alpha_wolf'
+  | 'sky_sovereign_eagle'
+  | 'apex_hunter';
+
+export type KeyId =
+  | 'tide_key'
+  | 'shore_key'
+  | 'fang_key'
+  | 'sun_key'
+  | 'frost_key'
+  | 'wind_key';
 
 export type GameMode = 'explorer' | 'survival';
 
@@ -86,7 +104,7 @@ export interface WorldTile {
 
 export interface WorldEntity {
   id: string;
-  kind: CritterId;
+  kind: CritterId | BossId;
   name: string;
   x: number;
   y: number;
@@ -105,6 +123,8 @@ export interface WorldEntity {
   friendship: number; // 0..100
   tamed: boolean;
   attackCooldown: number;
+  isBoss?: boolean;
+  bossId?: BossId;
 }
 
 export interface Chunk {
@@ -139,5 +159,8 @@ export interface SaveState {
   playerHp: number;
   meatCount: number;
   tamedCompanions: TamedCompanionSave[];
+  reserveCompanions: TamedCompanionSave[];
+  collectedKeys: KeyId[];
+  hunterDefeated: boolean;
   discoveries: Record<string, DiscoveryEntry>;
 }
