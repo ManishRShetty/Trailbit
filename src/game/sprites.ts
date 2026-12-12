@@ -66,16 +66,37 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     id: 'grass',
     gridSize: 16,
     placeholder: { bg: '#86efac', border: '#4ade80' },
+    sheet: {
+      src: '/sprites/grass.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   lush_grass: {
     id: 'lush_grass',
     gridSize: 16,
     placeholder: { bg: '#4ade80', border: '#22c55e' },
+    sheet: {
+      src: '/sprites/lush_grass.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   forest_floor: {
     id: 'forest_floor',
     gridSize: 16,
     placeholder: { bg: '#16a34a', border: '#15803d' },
+    sheet: {
+      src: '/sprites/forest_floor.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   desert_sand: {
     id: 'desert_sand',
