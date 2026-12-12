@@ -822,3 +822,94 @@ export function drawPlayerSprite(
   }
   ctx.restore();
 }
+
+const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, string>> = {
+  tiger: '/sprites/tiger.png',
+};
+
+/**
+ * Draws an animated 4x4 sprite sheet for animals/bosses if configured,
+ * otherwise falls back to the static sprite or rectangular placeholder.
+ */
+export function drawEntitySprite(
+  ctx: CanvasRenderingContext2D,
+  ent: WorldEntity,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  timeSec: number,
+  showLabels = true
+): void {
+  const sheetSrc = ANIMATED_ENTITY_SHEETS[ent.kind];
+  const img = sheetSrc ? getOrLoadImage(sheetSrc) : null;
+  if (!img) {
+    drawSprite(ctx, ent.kind, px, py, tileSizePx, showLabels);
+    return;
+  }
+
+  const frameW = Math.floor(img.naturalWidth / 4) || 32;
+  const frameH = Math.floor(img.naturalHeight / 4) || 32;
+
+  let col = 0;
+  let row = 0;
+  let flipX = false;
+
+  if (ent.state === 'ambush') {
+    row = 3;
+    col = 0;
+    flipX = ent.facing === 'right';
+  } else if (ent.state === 'rest') {
+    row = 3;
+    col = 2;
+  } else if (ent.state === 'chase' || ent.state === 'attack_player') {
+    if (Math.floor(timeSec * 6) % 2 === 0) {
+      row = 3;
+      col = 1;
+      flipX = ent.facing === 'right';
+    } else {
+      if (ent.facing === 'down') row = 0;
+      else if (ent.facing === 'up') row = 1;
+      else {
+        row = 2;
+        flipX = ent.facing === 'right';
+      }
+      col = Math.floor(timeSec * 10) % 4;
+    }
+  } else if (ent.tamed && ent.state === 'follow_player') {
+    // Sitting calmly when tamed, or walking when moving
+    if (Math.abs(ent.vx) < 0.05 && Math.abs(ent.vy) < 0.05) {
+      row = 3;
+      col = 3;
+    } else {
+      if (ent.facing === 'down') row = 0;
+      else if (ent.facing === 'up') row = 1;
+      else {
+        row = 2;
+        flipX = ent.facing === 'right';
+      }
+      col = Math.floor(timeSec * 8) % 4;
+    }
+  } else {
+    if (ent.facing === 'down') row = 0;
+    else if (ent.facing === 'up') row = 1;
+    else {
+      row = 2;
+      flipX = ent.facing === 'right';
+    }
+    const isMoving = ent.state === 'wander' || ent.state === 'flee';
+    col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
+  }
+
+  const sx = col * frameW;
+  const sy = row * frameH;
+
+  ctx.save();
+  if (flipX) {
+    ctx.translate(px + tileSizePx, py);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, tileSizePx, tileSizePx);
+  } else {
+    ctx.drawImage(img, sx, sy, frameW, frameH, px, py, tileSizePx, tileSizePx);
+  }
+  ctx.restore();
+}

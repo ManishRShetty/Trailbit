@@ -16,6 +16,7 @@ import { updateEcosystem } from '@/game/ecology';
 import { pickLoreForTile } from '@/game/lore';
 import {
   drawAnimalOverlays,
+  drawEntitySprite,
   drawPlayerSprite,
   drawSprite,
   drawSwimRipple,
@@ -904,7 +905,15 @@ export function GameView() {
                 if (entInWater && !canFly) {
                   drawSwimRipple(ctx, sx, sy, TILE_PX, timeSec);
                 }
-                drawSprite(ctx, ent.kind, sx, sy, TILE_PX, showLabelsRef.current);
+                drawEntitySprite(
+                  ctx,
+                  ent,
+                  sx,
+                  sy,
+                  TILE_PX,
+                  timeSec,
+                  showLabelsRef.current
+                );
                 drawAnimalOverlays(ctx, sx, sy, TILE_PX, ent);
               },
             });
