@@ -45,17 +45,17 @@ function pickGroundTile(
     case 'beach':
       return { tile: 'sand', solid: false };
     case 'meadow':
-      return detail > 0.58
+      return detail > 0.54
         ? { tile: 'lush_grass', solid: false }
         : { tile: 'grass', solid: false };
     case 'forest':
-      return detail > 0.62
+      return detail > 0.56
         ? { tile: 'forest_floor', solid: false }
         : { tile: 'lush_grass', solid: false };
     case 'desert':
       return { tile: 'desert_sand', solid: false };
     case 'snowy_woods':
-      return detail > 0.78
+      return detail > 0.68
         ? { tile: 'ice', solid: false }
         : { tile: 'snow', solid: false };
   }
@@ -155,7 +155,11 @@ export class InfiniteWorldGenerator {
       octaves: 3,
       scale: 0.014,
     });
-    const detail = hash2D(wx, wy, this.seedNum + 101);
+    // Smooth low-frequency noise so grass, forest floor, and ice form natural patches
+    const detail = fbm2D(wx, wy, this.seedNum + 101, {
+      octaves: 2,
+      scale: 0.08,
+    });
 
     const biome = classifyBiome(elevation, moisture, temperature);
     const ground = pickGroundTile(biome, elevation, detail);
