@@ -301,4 +301,23 @@ export function updateEcosystem(
       }
     }
   }
+
+  // Keep ground/water animals from overlapping the player's hitbox
+  const minPlayerDist = 0.62;
+  for (const ent of entities) {
+    if (!ent.alive) continue;
+    if (CRITTER_CATALOG[ent.kind].canFly) continue;
+    const dx = ent.x - ctx.playerX;
+    const dy = ent.y - ctx.playerY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < minPlayerDist && dist > 0.001) {
+      const push = minPlayerDist - dist;
+      const nx = ent.x + (dx / dist) * push;
+      const ny = ent.y + (dy / dist) * push;
+      if (canAnimalStep(gen, ent, nx, ny)) {
+        ent.x = nx;
+        ent.y = ny;
+      }
+    }
+  }
 }

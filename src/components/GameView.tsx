@@ -524,6 +524,27 @@ export function GameView() {
         const tile = gen.getTile(Math.floor(px), Math.floor(py));
         if (tile.solid) return false;
       }
+
+      // Animal hitbox collision (prevent phasing through ground/water animals)
+      const { cx, cy } = worldToChunk(Math.floor(wx), Math.floor(wy));
+      const hitDist = 0.62;
+      for (let cyOff = -1; cyOff <= 1; cyOff++) {
+        for (let cxOff = -1; cxOff <= 1; cxOff++) {
+          const ch = gen.getChunk(cx + cxOff, cy + cyOff);
+          for (const ent of ch.entities) {
+            if (!ent.alive) continue;
+            if (CRITTER_CATALOG[ent.kind].canFly) continue;
+            const nextDist = Math.hypot(wx - ent.x, wy - ent.y);
+            if (nextDist < hitDist) {
+              const curDist = Math.hypot(
+                playerRef.current.x - ent.x,
+                playerRef.current.y - ent.y
+              );
+              if (nextDist < curDist) return false;
+            }
+          }
+        }
+      }
       return true;
     };
 
