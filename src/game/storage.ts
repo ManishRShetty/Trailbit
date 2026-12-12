@@ -1,6 +1,6 @@
 import { SaveState } from './types';
 
-const STORAGE_KEY = 'infiexplor_save_v1';
+const STORAGE_KEY = 'trailbit_save_v1';
 
 export function loadSaveState(): SaveState | null {
   if (typeof window === 'undefined') return null;
