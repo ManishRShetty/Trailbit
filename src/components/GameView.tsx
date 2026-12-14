@@ -1128,29 +1128,25 @@ export function GameView() {
 
       {/* Top HUD */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
-        {/* Left: Game Title, Biome, Survival Stats */}
-        <div className="pointer-events-auto flex flex-col gap-1.5 rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 backdrop-blur-md shadow-lg">
-          <div className="flex flex-wrap items-center gap-2">
-            <Image
-              src="/trailbitlogo.png"
-              alt="Trailbit Logo"
-              width={22}
-              height={22}
-              unoptimized
-              className="rounded-md"
-            />
-            <span className="text-xs font-extrabold uppercase tracking-wider text-indigo-300">
-              Trailbit
-            </span>
-            <span className="text-slate-600">•</span>
+        {/* Left: Logo on top, Biome & Coordinates below */}
+        <div className="pointer-events-auto flex flex-col items-start gap-1.5">
+          <Image
+            src="/trailbitlogo.png"
+            alt="Trailbit"
+            width={40}
+            height={40}
+            unoptimized
+            className="rounded-lg drop-shadow-lg"
+          />
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3 py-1.5 backdrop-blur-md shadow-lg">
             <span
               className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: biomeMeta.badgeColor }}
             />
-            <span className="text-sm font-bold tracking-tight">
+            <span className="text-xs font-bold tracking-tight sm:text-sm">
               {biomeMeta.name}
             </span>
-            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
               {coords.x}, {coords.y}
             </span>
             {isSwimming && (
@@ -1159,68 +1155,6 @@ export function GameView() {
               </span>
             )}
           </div>
-
-          {/* Tool Hotbar (1: Knife, 2: Axe, 3: Pickaxe) */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-            {(
-              [
-                { id: 'knife', label: '1 🔪 Knife' },
-                { id: 'axe', label: '2 🪓 Axe' },
-                { id: 'pickaxe', label: '3 ⛏️ Pickaxe' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => selectTool(t.id)}
-                className={`rounded-lg px-2 py-0.5 font-semibold transition ${
-                  activeTool === t.id
-                    ? 'bg-indigo-600 text-white ring-1 ring-indigo-300'
-                    : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {mode === 'survival' && (
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-rose-300">HP</span>
-                <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full bg-rose-500 transition-all"
-                    style={{ width: `${playerHp}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[11px] text-slate-300">
-                  {playerHp}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleEatMeat}
-                title="Click or press H to eat Meat (+25 HP)"
-                className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30"
-              >
-                🍖 Meat: {meatCount}
-              </button>
-              <span className="rounded bg-pink-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-pink-200">
-                ♥ Squad: {tamedCount}/{MAX_SQUAD}
-              </span>
-              <span className="rounded bg-yellow-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-yellow-200">
-                🗝️ Keys: {collectedKeys.length}/{ALL_KEY_IDS.length}
-                {hunterDefeated ? ' ★' : ''}
-              </span>
-            </div>
-          )}
-
-          <p className="hidden text-[11px] text-slate-400 sm:block">
-            {mode === 'survival'
-              ? 'WASD move • 1-3 Tools • F Use Tool • E Feed/Talk • H Eat Meat'
-              : 'WASD move • 1-3 Tools • F Use Tool • E Talk'}
-          </p>
         </div>
 
         {/* Right: Mode, Seed & Actions */}
@@ -1285,12 +1219,95 @@ export function GameView() {
 
       {/* Nearby Interaction Prompt */}
       {nearbyPrompt && (
-        <div className="pointer-events-none fixed inset-x-0 bottom-28 z-20 flex justify-center px-4 md:bottom-10">
+        <div className="pointer-events-none fixed inset-x-0 bottom-36 z-20 flex justify-center px-4 md:bottom-28">
           <div className="rounded-full border border-amber-400/40 bg-slate-900/90 px-4 py-1.5 text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-sm">
             {nearbyPrompt}
           </div>
         </div>
       )}
+
+      {/* Bottom-Center Game HUD: Hearts, Meat, Squad & Icon Hotbar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4">
+        {mode === 'survival' && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-slate-950/80 px-3 py-1.5 backdrop-blur-md shadow-lg">
+            {/* Heart / HP Bar */}
+            <div className="flex items-center gap-1.5" title={`HP: ${playerHp}/100`}>
+              <span className="text-sm">❤️</span>
+              <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-800 border border-white/10">
+                <div
+                  className="h-full bg-rose-500 transition-all"
+                  style={{ width: `${playerHp}%` }}
+                />
+              </div>
+              <span className="font-mono text-[11px] font-bold text-rose-200">
+                {playerHp}
+              </span>
+            </div>
+
+            {/* Meat */}
+            <button
+              type="button"
+              onClick={handleEatMeat}
+              title="Eat Meat (+25 HP)"
+              className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+            >
+              <span>🍖</span>
+              <span>{meatCount}</span>
+            </button>
+
+            {/* Squad */}
+            <div
+              title="Active Tamed Squad"
+              className="flex items-center gap-1 rounded-lg bg-pink-500/20 px-2 py-0.5 text-xs font-bold text-pink-200"
+            >
+              <span>🐾</span>
+              <span>
+                {tamedCount}/{MAX_SQUAD}
+              </span>
+            </div>
+
+            {/* Keys */}
+            <div
+              title="Biome Keys"
+              className="flex items-center gap-1 rounded-lg bg-yellow-500/20 px-2 py-0.5 text-xs font-bold text-yellow-200"
+            >
+              <span>🗝️</span>
+              <span>
+                {collectedKeys.length}/{ALL_KEY_IDS.length}
+                {hunterDefeated ? '★' : ''}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* 3-Slot Icon Hotbar */}
+        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-white/15 bg-slate-950/85 p-1.5 backdrop-blur-md shadow-2xl">
+          {(
+            [
+              { id: 'knife', keyNum: '1', icon: '🔪', title: 'Knife (1)' },
+              { id: 'axe', keyNum: '2', icon: '🪓', title: 'Axe (2)' },
+              { id: 'pickaxe', keyNum: '3', icon: '⛏️', title: 'Pickaxe (3)' },
+            ] as const
+          ).map((slot) => (
+            <button
+              key={slot.id}
+              type="button"
+              title={slot.title}
+              onClick={() => selectTool(slot.id)}
+              className={`relative flex h-12 w-12 items-center justify-center rounded-xl text-2xl transition ${
+                activeTool === slot.id
+                  ? 'border-2 border-amber-300 bg-slate-800 shadow-inner scale-105'
+                  : 'border border-white/10 bg-slate-900/80 opacity-75 hover:opacity-100'
+              }`}
+            >
+              <span className="absolute top-0.5 left-1 font-mono text-[10px] font-bold text-slate-400">
+                {slot.keyNum}
+              </span>
+              <span>{slot.icon}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Cozy Toast / Dialogue */}
       {toast && (
