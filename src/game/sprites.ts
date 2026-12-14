@@ -50,12 +50,12 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
   deep_water: {
     id: 'deep_water',
     gridSize: 16,
-    placeholder: { bg: '#1d4ed8', border: '#1e40af' },
+    placeholder: { bg: '#1d4ed8' },
   },
   water: {
     id: 'water',
     gridSize: 16,
-    placeholder: { bg: '#3b82f6', border: '#2563eb' },
+    placeholder: { bg: '#3b82f6' },
   },
   sand: {
     id: 'sand',
@@ -108,22 +108,22 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
   desert_sand: {
     id: 'desert_sand',
     gridSize: 16,
-    placeholder: { bg: '#fbbf24', border: '#f59e0b' },
+    placeholder: { bg: '#fbbf24' },
   },
   snow: {
     id: 'snow',
     gridSize: 16,
-    placeholder: { bg: '#e0f2fe', border: '#bae6fd' },
+    placeholder: { bg: '#e0f2fe' },
   },
   ice: {
     id: 'ice',
     gridSize: 16,
-    placeholder: { bg: '#7dd3fc', border: '#38bdf8' },
+    placeholder: { bg: '#7dd3fc' },
   },
   stone_path: {
     id: 'stone_path',
     gridSize: 16,
-    placeholder: { bg: '#d6d3d1', border: '#a8a29e' },
+    placeholder: { bg: '#d6d3d1' },
   },
 
   // Props (Trees are 2 blocks tall!)

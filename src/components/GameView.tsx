@@ -746,8 +746,8 @@ export function GameView() {
         // 2. Determine visible chunks & update ecosystem
         const viewW = canvas.width / dpr;
         const viewH = canvas.height / dpr;
-        const camX = playerRef.current.x * TILE_PX - viewW / 2;
-        const camY = playerRef.current.y * TILE_PX - viewH / 2;
+        const camX = Math.round(playerRef.current.x * TILE_PX - viewW / 2);
+        const camY = Math.round(playerRef.current.y * TILE_PX - viewH / 2);
 
         const minTileX = Math.floor(camX / TILE_PX) - 1;
         const maxTileX = Math.ceil((camX + viewW) / TILE_PX) + 1;
