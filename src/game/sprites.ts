@@ -825,6 +825,7 @@ export function drawPlayerSprite(
 
 const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, string>> = {
   tiger: '/sprites/tiger.png',
+  elder_tiger: '/sprites/tiger.png',
 };
 
 /**

@@ -172,8 +172,13 @@ export function updateEcosystem(
         const dy = ctx.playerY - ent.y;
         updateFacing(ent, dx, dy);
         const moveSpeed = distToPlayer > 5 ? def.chaseSpeed : def.speed * 1.3;
-        ent.x += (dx / distToPlayer) * moveSpeed * dt;
-        ent.y += (dy / distToPlayer) * moveSpeed * dt;
+        ent.vx = (dx / distToPlayer) * moveSpeed;
+        ent.vy = (dy / distToPlayer) * moveSpeed;
+        ent.x += ent.vx * dt;
+        ent.y += ent.vy * dt;
+      } else {
+        ent.vx = 0;
+        ent.vy = 0;
       }
       continue;
     }
