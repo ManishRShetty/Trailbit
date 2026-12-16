@@ -643,8 +643,9 @@ export function drawAnimalOverlays(
   tileSizePx: number,
   ent: WorldEntity
 ): void {
+  const scale = getEntityScale(ent.kind);
   const cx = px + tileSizePx / 2;
-  let topY = py - 3;
+  let topY = py - Math.round((scale - 1) * tileSizePx) - 3;
 
   // HP bar if damaged
   if (ent.hp < ent.maxHp) {
@@ -828,6 +829,28 @@ const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, string>> = {
   elder_tiger: '/sprites/tiger.png',
 };
 
+const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
+  bunny: 0.8,
+  crab: 0.78,
+  desert_lizard: 0.85,
+  scorpion: 0.85,
+  deer: 1.15,
+  wolf: 1.15,
+  camel: 1.35,
+  tiger: 1.38,
+  elder_tiger: 1.75,
+  abyssal_shark: 1.7,
+  giant_crocodile: 1.65,
+  dune_lion: 1.55,
+  frost_alpha_wolf: 1.5,
+  sky_sovereign_eagle: 1.5,
+  apex_hunter: 1.25,
+};
+
+export function getEntityScale(key: SpriteKey): number {
+  return ENTITY_RENDER_SCALE[key] ?? 1.0;
+}
+
 /**
  * Draws an animated 4x4 sprite sheet for animals/bosses if configured,
  * otherwise falls back to the static sprite or rectangular placeholder.
@@ -841,10 +864,15 @@ export function drawEntitySprite(
   timeSec: number,
   showLabels = true
 ): void {
+  const scale = getEntityScale(ent.kind);
+  const drawSize = Math.round(tileSizePx * scale);
+  const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
+  const drawY = Math.round(py + tileSizePx - drawSize);
+
   const sheetSrc = ANIMATED_ENTITY_SHEETS[ent.kind];
   const img = sheetSrc ? getOrLoadImage(sheetSrc) : null;
   if (!img) {
-    drawSprite(ctx, ent.kind, px, py, tileSizePx, showLabels);
+    drawSprite(ctx, ent.kind, drawX, drawY, drawSize, showLabels);
     return;
   }
 
@@ -906,11 +934,11 @@ export function drawEntitySprite(
 
   ctx.save();
   if (flipX) {
-    ctx.translate(px + tileSizePx, py);
+    ctx.translate(drawX + drawSize, drawY);
     ctx.scale(-1, 1);
-    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, tileSizePx, tileSizePx);
+    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
   } else {
-    ctx.drawImage(img, sx, sy, frameW, frameH, px, py, tileSizePx, tileSizePx);
+    ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
   }
   ctx.restore();
 }
