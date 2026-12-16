@@ -1,6 +1,7 @@
 export interface RemotePlayer {
   id: string;
   name: string;
+  registered?: boolean;
   x: number;
   y: number;
   facing: 'up' | 'down' | 'left' | 'right';
@@ -19,6 +20,50 @@ export interface ChatMessage {
   ts: number;
 }
 
+export interface AuthResult {
+  ok: boolean;
+  username?: string;
+  registered?: boolean;
+  requiresPassword?: boolean;
+  error?: string;
+}
+
+export interface BattleUnit {
+  kind: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  atk: number;
+}
+
+export interface BattleFighter {
+  id: string;
+  name: string;
+  activeIdx: number;
+  squad: BattleUnit[];
+}
+
+export interface BattleState {
+  id: string;
+  turn: number;
+  p1: BattleFighter;
+  p2: BattleFighter;
+  logs: string[];
+  winner: string | null;
+}
+
+export interface BattleInvite {
+  battleId: string;
+  fromId: string;
+  fromName: string;
+}
+
+export type BattleMove =
+  | { type: 'strike' }
+  | { type: 'heavy' }
+  | { type: 'guard' }
+  | { type: 'switch'; index: number };
+
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
 export function getDefaultWsUrl(): string {
@@ -34,9 +79,14 @@ export function getDefaultWsUrl(): string {
 
 export interface MultiplayerCallbacks {
   onStatus: (status: ConnectionStatus) => void;
+  onWelcome?: (info: { id: string; name: string; registered: boolean }) => void;
   onPlayers: (players: Map<string, RemotePlayer>) => void;
   onChatHistory: (messages: ChatMessage[]) => void;
   onChatMessage: (message: ChatMessage) => void;
+  onAuthResult?: (res: AuthResult) => void;
+  onBattleInvite?: (invite: BattleInvite) => void;
+  onBattleUpdate?: (battle: BattleState) => void;
+  onBattleDeclined?: (byName: string) => void;
 }
 
 export class MultiplayerClient {
@@ -94,6 +144,11 @@ export class MultiplayerClient {
               this.players.set(p.id, p);
             }
           }
+          this.callbacks.onWelcome?.({
+            id: String(data.id),
+            name: String(data.name || 'Explorer'),
+            registered: Boolean(data.registered),
+          });
           this.callbacks.onPlayers(new Map(this.players));
           const history: ChatMessage[] = [
             ...(Array.isArray(data.globalChat) ? data.globalChat : []),
@@ -113,6 +168,18 @@ export class MultiplayerClient {
           this.callbacks.onPlayers(new Map(this.players));
         } else if (data.type === 'chat' && data.message) {
           this.callbacks.onChatMessage(data.message as ChatMessage);
+        } else if (data.type === 'auth_result') {
+          this.callbacks.onAuthResult?.(data as AuthResult);
+        } else if (data.type === 'battle_invite') {
+          this.callbacks.onBattleInvite?.({
+            battleId: String(data.battleId),
+            fromId: String(data.fromId),
+            fromName: String(data.fromName),
+          });
+        } else if (data.type === 'battle_update' && data.battle) {
+          this.callbacks.onBattleUpdate?.(data.battle as BattleState);
+        } else if (data.type === 'battle_declined') {
+          this.callbacks.onBattleDeclined?.(String(data.byName || 'Player'));
         }
       };
 
@@ -130,6 +197,35 @@ export class MultiplayerClient {
     }
   }
 
+  private sendRaw(payload: unknown): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify(payload));
+  }
+
+  registerProfile(username: string, password: string): void {
+    this.sendRaw({ type: 'register', username, password });
+  }
+
+  loginProfile(username: string, password: string): void {
+    this.sendRaw({ type: 'login', username, password });
+  }
+
+  setGuestName(username: string): void {
+    this.sendRaw({ type: 'set_guest_name', username });
+  }
+
+  sendChallenge(targetId: string, squad: BattleUnit[]): void {
+    this.sendRaw({ type: 'challenge', targetId, squad });
+  }
+
+  respondChallenge(battleId: string, accept: boolean, squad: BattleUnit[]): void {
+    this.sendRaw({ type: 'challenge_response', battleId, accept, squad });
+  }
+
+  sendBattleMove(battleId: string, move: BattleMove): void {
+    this.sendRaw({ type: 'battle_move', battleId, move });
+  }
+
   sendState(
     x: number,
     y: number,
@@ -140,7 +236,7 @@ export class MultiplayerClient {
   ): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const now = performance.now();
-    if (now - this.lastSendAt < 65) return; // ~15 updates/sec
+    if (now - this.lastSendAt < 65) return;
     this.lastSendAt = now;
     this.ws.send(
       JSON.stringify({
@@ -156,8 +252,7 @@ export class MultiplayerClient {
   }
 
   sendChat(channel: 'global' | 'room', text: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(JSON.stringify({ type: 'chat', channel, text }));
+    this.sendRaw({ type: 'chat', channel, text });
   }
 
   disconnect(): void {

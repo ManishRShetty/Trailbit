@@ -15,6 +15,15 @@ import {
 import { updateEcosystem } from '@/game/ecology';
 import { pickLoreForTile } from '@/game/lore';
 import {
+  BattleInvite,
+  BattleState,
+  BattleUnit,
+  ChatMessage,
+  ConnectionStatus,
+  MultiplayerClient,
+  RemotePlayer,
+} from '@/game/multiplayer';
+import {
   drawAnimalOverlays,
   drawEntitySprite,
   drawPlayerSprite,
@@ -40,7 +49,9 @@ import {
   InfiniteWorldGenerator,
   worldToChunk,
 } from '@/game/worldGen';
+import { ChatOverlay } from './ChatOverlay';
 import { DiscoveryLogModal } from './DiscoveryLogModal';
+import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 
 const TILE_PX = 48;
@@ -109,6 +120,10 @@ export function GameView() {
   const discoveriesRef = useRef<Record<string, DiscoveryEntry>>({});
   const showLabelsRef = useRef(true);
   const pausedRef = useRef(false);
+  const mpClientRef = useRef<MultiplayerClient | null>(null);
+  const remotePlayersRef = useRef<Map<string, RemotePlayer>>(new Map());
+  const roomCodeRef = useRef('public');
+  const playerNameRef = useRef('Explorer');
   const nearbyTargetRef = useRef<InteractableTarget | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,6 +144,19 @@ export function GameView() {
   >({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
+  const [onlineCount, setOnlineCount] = useState(0);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [roomCode, setRoomCode] = useState('public');
+  const [roomInput, setRoomInput] = useState('public');
+  const [playerName, setPlayerName] = useState('Explorer');
+  const [myMpId, setMyMpId] = useState('');
+  const [isRegistered, setIsRegistered] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [roomPlayers, setRoomPlayers] = useState<RemotePlayer[]>([]);
+  const [pendingInvite, setPendingInvite] = useState<BattleInvite | null>(null);
+  const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   const [showLabels, setShowLabels] = useState(true);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -267,11 +295,68 @@ export function GameView() {
     [recordDiscovery]
   );
 
-  // Load saved world on mount
+  // Load saved world (or ?room=&seed= invite link) & connect multiplayer on mount
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inviteRoom = params.get('room')?.trim();
+    const inviteSeed = params.get('seed')?.trim();
     const saved = loadSaveState();
+
+    const client = new MultiplayerClient({
+      onStatus: (s) => setMpStatus(s),
+      onWelcome: (info) => {
+        setMyMpId(info.id);
+        setPlayerName(info.name);
+        playerNameRef.current = info.name;
+        setIsRegistered(info.registered);
+      },
+      onPlayers: (map) => {
+        remotePlayersRef.current = map;
+        setOnlineCount(map.size);
+        setRoomPlayers(Array.from(map.values()));
+      },
+      onChatHistory: (msgs) => setChatMessages(msgs),
+      onChatMessage: (msg) =>
+        setChatMessages((prev) => [...prev.slice(-60), msg]),
+      onAuthResult: (res) => {
+        if (res.ok && res.username) {
+          setPlayerName(res.username);
+          playerNameRef.current = res.username;
+          setIsRegistered(Boolean(res.registered));
+          setPasswordInput('');
+          setAuthError(null);
+          showToast(
+            res.registered
+              ? `Signed in as ★ ${res.username}!`
+              : `Playing as Guest: ${res.username}`
+          );
+        } else {
+          setAuthError(res.error || 'Authentication failed.');
+        }
+      },
+      onBattleInvite: (invite) => {
+        setPendingInvite(invite);
+      },
+      onBattleUpdate: (battle) => {
+        setPendingInvite(null);
+        setMenuOpen(false);
+        setActiveBattle(battle);
+      },
+      onBattleDeclined: (byName) => {
+        showToast(`${byName} declined your Squad Battle challenge.`);
+      },
+    });
+    mpClientRef.current = client;
+
     const rafId = requestAnimationFrame(() => {
-      if (saved) {
+      const targetRoom = inviteRoom || 'public';
+      roomCodeRef.current = targetRoom;
+      setRoomCode(targetRoom);
+      setRoomInput(targetRoom);
+
+      if (inviteSeed) {
+        initWorld(inviteSeed);
+      } else if (saved) {
         initWorld(
           saved.seed,
           { x: saved.playerX, y: saved.playerY },
@@ -287,8 +372,23 @@ export function GameView() {
       } else {
         initWorld('cozy-meadow');
       }
+
+      const activeSeed = inviteSeed || saved?.seed || 'cozy-meadow';
+      client.connect(
+        targetRoom,
+        activeSeed,
+        playerNameRef.current,
+        playerRef.current.x,
+        playerRef.current.y,
+        playerRef.current.facing
+      );
     });
-    return () => cancelAnimationFrame(rafId);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      client.disconnect();
+      mpClientRef.current = null;
+    };
   }, [initWorld]);
 
   const handleEatMeat = useCallback(() => {
@@ -562,8 +662,8 @@ export function GameView() {
   }, [recordDiscovery, showToast]);
 
   useEffect(() => {
-    pausedRef.current = menuOpen || logOpen;
-  }, [menuOpen, logOpen]);
+    pausedRef.current = menuOpen || logOpen || Boolean(activeBattle);
+  }, [menuOpen, logOpen, activeBattle]);
 
   // Keyboard listeners
   useEffect(() => {
@@ -754,6 +854,16 @@ export function GameView() {
           }
         }
 
+        // Broadcast local player state to WebSocket room
+        mpClientRef.current?.sendState(
+          playerRef.current.x,
+          playerRef.current.y,
+          playerRef.current.facing,
+          isMoving,
+          playerInWater,
+          slashAnimRef.current.active
+        );
+
         // Gentle passive HP regen in survival mode
         if (modeRef.current === 'survival' && playerRef.current.hp < 100) {
           playerRef.current.hp = Math.min(100, playerRef.current.hp + 1.2 * dt);
@@ -931,6 +1041,45 @@ export function GameView() {
                   showLabelsRef.current
                 );
                 drawAnimalOverlays(ctx, sx, sy, TILE_PX, ent);
+              },
+            });
+          }
+
+          // Collect remote players for Y-sorting
+          for (const rp of remotePlayersRef.current.values()) {
+            const rx = Math.floor((rp.x - 0.5) * TILE_PX - camX);
+            const ry = Math.floor((rp.y - 0.5) * TILE_PX - camY);
+            renderables.push({
+              sortY: rp.y,
+              draw: () => {
+                if (rp.swimming) {
+                  drawSwimRipple(ctx, rx, ry, TILE_PX, timeSec);
+                }
+                drawPlayerSprite(
+                  ctx,
+                  rx,
+                  ry,
+                  TILE_PX,
+                  {
+                    facing: rp.facing,
+                    moving: rp.moving,
+                    swimming: rp.swimming,
+                    swinging: rp.swinging,
+                    timeSec,
+                  },
+                  showLabelsRef.current
+                );
+                // Nametag above remote player
+                ctx.save();
+                ctx.font = 'bold 10px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                const tw = ctx.measureText(rp.name).width + 8;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+                ctx.fillRect(rx + TILE_PX / 2 - tw / 2, ry - 14, tw, 12);
+                ctx.fillStyle = '#93c5fd';
+                ctx.fillText(rp.name, rx + TILE_PX / 2, ry - 3);
+                ctx.restore();
               },
             });
           }
@@ -1130,6 +1279,70 @@ export function GameView() {
     virtualInputRef.current[dir] = pressed;
   };
 
+  const handleCopyInvite = async () => {
+    const targetRoom =
+      roomCode === 'public'
+        ? `trail-${Math.floor(1000 + Math.random() * 9000)}`
+        : roomCode;
+    if (targetRoom !== roomCode) {
+      roomCodeRef.current = targetRoom;
+      setRoomCode(targetRoom);
+      setRoomInput(targetRoom);
+      mpClientRef.current?.connect(
+        targetRoom,
+        seed,
+        playerNameRef.current,
+        playerRef.current.x,
+        playerRef.current.y,
+        playerRef.current.facing
+      );
+    }
+    const url = `${window.location.origin}/?room=${encodeURIComponent(targetRoom)}&seed=${encodeURIComponent(seed)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(`Invite link copied! Room: ${targetRoom}`);
+    } catch {
+      showToast(`Room: ${targetRoom} (copy URL from address bar)`);
+    }
+  };
+
+  const buildBattleSquad = (): BattleUnit[] => {
+    if (tamedCompanionsRef.current.length === 0) {
+      return [{ kind: 'bunny', name: 'Meadow Bunny', hp: 50, maxHp: 50, atk: 12 }];
+    }
+    return tamedCompanionsRef.current.slice(0, MAX_SQUAD).map((c) => {
+      const stats = getCritterStats(c.kind as CritterId);
+      return {
+        kind: c.kind,
+        name: c.name,
+        hp: stats.maxHp,
+        maxHp: stats.maxHp,
+        atk: Math.max(12, stats.attackDamage),
+      };
+    });
+  };
+
+  const handleJoinRoom = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextRoom = roomInput.trim() || 'public';
+    const nextName = playerName.trim() || 'Explorer';
+    roomCodeRef.current = nextRoom;
+    setRoomCode(nextRoom);
+    if (nextRoom !== roomCode) {
+      mpClientRef.current?.connect(
+        nextRoom,
+        seed,
+        nextName,
+        playerRef.current.x,
+        playerRef.current.y,
+        playerRef.current.facing
+      );
+    } else {
+      mpClientRef.current?.setGuestName(nextName);
+    }
+    showToast(`Room "${nextRoom}" updated.`);
+  };
+
   const biomeMeta = BIOME_CATALOG[currentBiome];
   const discoveryCount = Object.keys(discoveries).length;
   const totalDiscoverables =
@@ -1313,6 +1526,44 @@ export function GameView() {
         </div>
       </div>
 
+      {/* Incoming Squad Battle Invite */}
+      {pendingInvite && !activeBattle && (
+        <div className="pointer-events-auto fixed inset-x-0 top-20 z-30 flex justify-center px-4">
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-400/40 bg-slate-900/95 px-4 py-2.5 text-xs text-slate-100 shadow-2xl backdrop-blur-md">
+            <span>
+              ⚔️ <strong>{pendingInvite.fromName}</strong> challenges you to a Squad Battle!
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                mpClientRef.current?.respondChallenge(
+                  pendingInvite.battleId,
+                  true,
+                  buildBattleSquad()
+                )
+              }
+              className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-500"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                mpClientRef.current?.respondChallenge(
+                  pendingInvite.battleId,
+                  false,
+                  []
+                );
+                setPendingInvite(null);
+              }}
+              className="rounded-lg bg-slate-700 px-2.5 py-1 font-semibold text-slate-200 hover:bg-slate-600"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Cozy Toast / Dialogue */}
       {toast && (
         <div className="pointer-events-none fixed inset-x-0 top-24 z-30 flex justify-center px-4">
@@ -1425,10 +1676,160 @@ export function GameView() {
                   🎲
                 </button>
               </form>
+
+              {/* Multiplayer, Profile & Squad Battles */}
+              <div className="mt-1 rounded-xl border border-white/10 bg-slate-800/50 p-3">
+                <div className="mb-2 flex items-center justify-between text-xs font-bold">
+                  <span>
+                    Profile {isRegistered ? '★ Verified' : '(Guest)'}
+                  </span>
+                  <span className="font-mono text-[11px] text-indigo-300">
+                    {mpStatus} • {roomCode}
+                  </span>
+                </div>
+
+                <form onSubmit={handleJoinRoom} className="flex flex-col gap-1.5">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={playerName}
+                      onChange={(e) => {
+                        setPlayerName(e.target.value);
+                        setAuthError(null);
+                      }}
+                      placeholder="Username..."
+                      className="w-1/2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                    />
+                    <input
+                      type="password"
+                      value={passwordInput}
+                      onChange={(e) => {
+                        setPasswordInput(e.target.value);
+                        setAuthError(null);
+                      }}
+                      placeholder="Password (to register/login)"
+                      className="w-1/2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                    />
+                  </div>
+                  {authError && (
+                    <p className="text-[11px] text-rose-300">{authError}</p>
+                  )}
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mpClientRef.current?.registerProfile(
+                          playerName,
+                          passwordInput
+                        )
+                      }
+                      className="flex-1 rounded-lg bg-amber-600 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-500"
+                    >
+                      Register
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mpClientRef.current?.loginProfile(
+                          playerName,
+                          passwordInput
+                        )
+                      }
+                      className="flex-1 rounded-lg bg-sky-600 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-500"
+                    >
+                      Login
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        mpClientRef.current?.setGuestName(playerName)
+                      }
+                      className="flex-1 rounded-lg bg-slate-700 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-600"
+                    >
+                      Use Guest
+                    </button>
+                  </div>
+
+                  <div className="mt-1 flex gap-1.5">
+                    <input
+                      type="text"
+                      value={roomInput}
+                      onChange={(e) => setRoomInput(e.target.value)}
+                      placeholder="Room code..."
+                      className="w-1/2 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                    >
+                      Join Room
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyInvite}
+                      className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                    >
+                      Invite
+                    </button>
+                  </div>
+                </form>
+
+                {roomPlayers.length > 0 && (
+                  <div className="mt-2.5 border-t border-white/10 pt-2">
+                    <p className="mb-1 text-[11px] font-bold text-slate-300">
+                      Players in Room ({roomPlayers.length})
+                    </p>
+                    <div className="flex max-h-24 flex-col gap-1 overflow-y-auto">
+                      {roomPlayers.map((rp) => (
+                        <div
+                          key={rp.id}
+                          className="flex items-center justify-between rounded-lg bg-slate-900/80 px-2.5 py-1 text-xs"
+                        >
+                          <span>
+                            {rp.registered ? '★ ' : ''}
+                            {rp.name}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              mpClientRef.current?.sendChallenge(
+                                rp.id,
+                                buildBattleSquad()
+                              );
+                              showToast(`Sent Squad Battle challenge to ${rp.name}!`);
+                            }}
+                            className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
+                          >
+                            ⚔️ Battle
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Global & Room Chat */}
+      <ChatOverlay
+        status={mpStatus}
+        onlineCount={onlineCount}
+        messages={chatMessages}
+        onSend={(channel, text) => mpClientRef.current?.sendChat(channel, text)}
+      />
+
+      {/* Squad Battle Modal */}
+      <SquadBattleModal
+        battle={activeBattle}
+        myId={myMpId}
+        onMove={(battleId, move) =>
+          mpClientRef.current?.sendBattleMove(battleId, move)
+        }
+        onClose={() => setActiveBattle(null)}
+      />
 
       {/* Discovery Log Modal */}
       <DiscoveryLogModal
