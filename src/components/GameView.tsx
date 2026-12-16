@@ -43,7 +43,7 @@ import {
 import { DiscoveryLogModal } from './DiscoveryLogModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 
-const TILE_PX = 36;
+const TILE_PX = 48;
 const PLAYER_SPEED = 5.2; // tiles per second
 const SPRINT_MULT = 1.65;
 const SWIM_SHALLOW_MULT = 0.42;
