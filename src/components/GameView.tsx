@@ -108,6 +108,7 @@ export function GameView() {
   });
   const discoveriesRef = useRef<Record<string, DiscoveryEntry>>({});
   const showLabelsRef = useRef(true);
+  const pausedRef = useRef(false);
   const nearbyTargetRef = useRef<InteractableTarget | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -126,6 +127,7 @@ export function GameView() {
   const [discoveries, setDiscoveries] = useState<
     Record<string, DiscoveryEntry>
   >({});
+  const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [showLabels, setShowLabels] = useState(true);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
@@ -559,9 +561,22 @@ export function GameView() {
     }
   }, [recordDiscovery, showToast]);
 
+  useEffect(() => {
+    pausedRef.current = menuOpen || logOpen;
+  }, [menuOpen, logOpen]);
+
   // Keyboard listeners
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (logOpen) {
+          setLogOpen(false);
+        } else {
+          setMenuOpen((prev) => !prev);
+        }
+        return;
+      }
       if (
         document.activeElement instanceof HTMLInputElement ||
         document.activeElement instanceof HTMLTextAreaElement
@@ -596,7 +611,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleEatMeat, handleInteract, handleUseTool, selectTool]);
+  }, [handleEatMeat, handleInteract, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically
   useEffect(() => {
@@ -668,7 +683,8 @@ export function GameView() {
     };
 
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      const dt = pausedRef.current ? 0 : rawDt;
       lastTime = now;
 
       const canvas = canvasRef.current;
@@ -1157,62 +1173,15 @@ export function GameView() {
           </div>
         </div>
 
-        {/* Right: Mode, Seed & Actions */}
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+        {/* Right: Single Pause / Menu Button */}
+        <div className="pointer-events-auto">
           <button
             type="button"
-            onClick={handleToggleMode}
-            className={`rounded-xl border px-3 py-2 text-xs font-bold backdrop-blur-md shadow-lg transition ${
-              mode === 'survival'
-                ? 'border-rose-400/40 bg-rose-950/85 text-rose-200 hover:bg-rose-900/85'
-                : 'border-sky-400/30 bg-sky-950/85 text-sky-200 hover:bg-sky-900/85'
-            }`}
+            onClick={() => setMenuOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/80 px-3.5 py-2 text-xs font-bold text-slate-100 backdrop-blur-md shadow-lg hover:bg-slate-800"
           >
-            Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}
-          </button>
-
-          <form
-            onSubmit={handleSeedSubmit}
-            className="flex items-center gap-1 rounded-xl border border-white/10 bg-slate-900/80 p-1.5 backdrop-blur-md shadow-lg"
-          >
-            <input
-              type="text"
-              value={seedInput}
-              onChange={(e) => setSeedInput(e.target.value)}
-              placeholder="World seed..."
-              aria-label="World seed"
-              className="w-24 rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400 sm:w-32"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-            >
-              Load
-            </button>
-            <button
-              type="button"
-              onClick={handleRandomSeed}
-              title="Randomize Seed"
-              className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              🎲
-            </button>
-          </form>
-
-          <button
-            type="button"
-            onClick={handleToggleLabels}
-            className="rounded-xl border border-white/10 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-200 backdrop-blur-md hover:bg-slate-800 shadow-lg"
-          >
-            Labels: {showLabels ? 'On' : 'Off'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setLogOpen(true)}
-            className="rounded-xl border border-emerald-400/30 bg-emerald-950/80 px-3 py-2 text-xs font-semibold text-emerald-200 backdrop-blur-md hover:bg-emerald-900/80 shadow-lg"
-          >
-            Log ({discoveryCount}/{totalDiscoverables})
+            <span>⏸</span>
+            <span>Menu</span>
           </button>
         </div>
       </header>
@@ -1226,20 +1195,30 @@ export function GameView() {
         </div>
       )}
 
-      {/* Bottom-Center Game HUD: Hearts, Meat, Squad & Icon Hotbar */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4">
+      {/* Bottom-Center Game HUD: Hearts, Meat, Squad & Wooden Pixel Hotbar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-4">
         {mode === 'survival' && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-slate-950/80 px-3 py-1.5 backdrop-blur-md shadow-lg">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
             {/* Heart / HP Bar */}
-            <div className="flex items-center gap-1.5" title={`HP: ${playerHp}/100`}>
-              <span className="text-sm">❤️</span>
-              <div className="h-2.5 w-24 overflow-hidden rounded-full bg-slate-800 border border-white/10">
+            <div
+              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 shadow-lg"
+              title={`HP: ${playerHp}/100`}
+            >
+              <Image
+                src="/ui/icon_heart.png"
+                alt="HP"
+                width={18}
+                height={18}
+                unoptimized
+                className="[image-rendering:pixelated]"
+              />
+              <div className="h-3 w-24 overflow-hidden rounded-sm border border-[#3b200e] bg-[#2a1508]">
                 <div
                   className="h-full bg-rose-500 transition-all"
                   style={{ width: `${playerHp}%` }}
                 />
               </div>
-              <span className="font-mono text-[11px] font-bold text-rose-200">
+              <span className="font-mono text-xs font-extrabold text-amber-100 drop-shadow">
                 {playerHp}
               </span>
             </div>
@@ -1249,18 +1228,32 @@ export function GameView() {
               type="button"
               onClick={handleEatMeat}
               title="Eat Meat (+25 HP)"
-              className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-0.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
+              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg hover:bg-[#824c29]"
             >
-              <span>🍖</span>
+              <Image
+                src="/ui/icon_meat.png"
+                alt="Meat"
+                width={18}
+                height={18}
+                unoptimized
+                className="rounded-sm [image-rendering:pixelated]"
+              />
               <span>{meatCount}</span>
             </button>
 
             {/* Squad */}
             <div
               title="Active Tamed Squad"
-              className="flex items-center gap-1 rounded-lg bg-pink-500/20 px-2 py-0.5 text-xs font-bold text-pink-200"
+              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg"
             >
-              <span>🐾</span>
+              <Image
+                src="/ui/icon_squad.png"
+                alt="Squad"
+                width={18}
+                height={18}
+                unoptimized
+                className="rounded-sm [image-rendering:pixelated]"
+              />
               <span>
                 {tamedCount}/{MAX_SQUAD}
               </span>
@@ -1269,9 +1262,16 @@ export function GameView() {
             {/* Keys */}
             <div
               title="Biome Keys"
-              className="flex items-center gap-1 rounded-lg bg-yellow-500/20 px-2 py-0.5 text-xs font-bold text-yellow-200"
+              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg"
             >
-              <span>🗝️</span>
+              <Image
+                src="/ui/icon_key.png"
+                alt="Keys"
+                width={18}
+                height={18}
+                unoptimized
+                className="rounded-sm [image-rendering:pixelated]"
+              />
               <span>
                 {collectedKeys.length}/{ALL_KEY_IDS.length}
                 {hunterDefeated ? '★' : ''}
@@ -1280,13 +1280,13 @@ export function GameView() {
           </div>
         )}
 
-        {/* 3-Slot Icon Hotbar */}
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-white/15 bg-slate-950/85 p-1.5 backdrop-blur-md shadow-2xl">
+        {/* 3-Slot Wooden Pixel Hotbar */}
+        <div className="pointer-events-auto flex items-center gap-2">
           {(
             [
-              { id: 'knife', keyNum: '1', icon: '🔪', title: 'Knife (1)' },
-              { id: 'axe', keyNum: '2', icon: '🪓', title: 'Axe (2)' },
-              { id: 'pickaxe', keyNum: '3', icon: '⛏️', title: 'Pickaxe (3)' },
+              { id: 'knife', src: '/ui/slot_knife.png', title: 'Knife (1)' },
+              { id: 'axe', src: '/ui/slot_axe.png', title: 'Axe (2)' },
+              { id: 'pickaxe', src: '/ui/slot_pickaxe.png', title: 'Pickaxe (3)' },
             ] as const
           ).map((slot) => (
             <button
@@ -1294,16 +1294,20 @@ export function GameView() {
               type="button"
               title={slot.title}
               onClick={() => selectTool(slot.id)}
-              className={`relative flex h-12 w-12 items-center justify-center rounded-xl text-2xl transition ${
+              className={`relative transition-transform ${
                 activeTool === slot.id
-                  ? 'border-2 border-amber-300 bg-slate-800 shadow-inner scale-105'
-                  : 'border border-white/10 bg-slate-900/80 opacity-75 hover:opacity-100'
+                  ? 'scale-110 drop-shadow-[0_0_10px_rgba(168,85,247,0.85)]'
+                  : 'opacity-85 hover:opacity-100 hover:scale-105'
               }`}
             >
-              <span className="absolute top-0.5 left-1 font-mono text-[10px] font-bold text-slate-400">
-                {slot.keyNum}
-              </span>
-              <span>{slot.icon}</span>
+              <Image
+                src={slot.src}
+                alt={slot.title}
+                width={58}
+                height={58}
+                unoptimized
+                className="[image-rendering:pixelated]"
+              />
             </button>
           ))}
         </div>
@@ -1327,6 +1331,104 @@ export function GameView() {
         onUseTool={handleUseTool}
         canInteract={Boolean(nearbyPrompt)}
       />
+
+      {/* Pause Menu Modal */}
+      {menuOpen && !logOpen && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          onClick={() => setMenuOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900 p-5 text-slate-100 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
+              <h2 className="text-base font-bold tracking-tight">Game Menu</h2>
+              <span className="font-mono text-[11px] text-slate-400">
+                Seed: {seed}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+              >
+                Resume Game
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleMode}
+                className={`w-full rounded-xl border py-2 text-xs font-bold transition ${
+                  mode === 'survival'
+                    ? 'border-rose-400/40 bg-rose-950/85 text-rose-200 hover:bg-rose-900/85'
+                    : 'border-sky-400/30 bg-sky-950/85 text-sky-200 hover:bg-sky-900/85'
+                }`}
+              >
+                Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLogOpen(true)}
+                className="w-full rounded-xl border border-emerald-400/30 bg-emerald-950/80 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-900/80"
+              >
+                Discovery Log &amp; Progress ({discoveryCount}/{totalDiscoverables})
+              </button>
+
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-800/60 px-3 py-2 text-xs">
+                <span>Keys: {collectedKeys.length}/{ALL_KEY_IDS.length}</span>
+                <span>Squad: {tamedCount}/{MAX_SQUAD}</span>
+                <span>Meat: {meatCount}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleToggleLabels}
+                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                Placeholder Labels: {showLabels ? 'On' : 'Off'}
+              </button>
+
+              <form
+                onSubmit={(e) => {
+                  handleSeedSubmit(e);
+                  setMenuOpen(false);
+                }}
+                className="flex items-center gap-1.5 pt-1"
+              >
+                <input
+                  type="text"
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                  placeholder="World seed..."
+                  aria-label="World seed"
+                  className="flex-1 rounded-xl bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Load
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleRandomSeed();
+                    setMenuOpen(false);
+                  }}
+                  title="Randomize Seed"
+                  className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  🎲
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Discovery Log Modal */}
       <DiscoveryLogModal
