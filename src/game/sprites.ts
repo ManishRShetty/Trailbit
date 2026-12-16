@@ -678,6 +678,93 @@ export function drawSwimRipple(
   ctx.restore();
 }
 
+export interface NeighborTiles {
+  up: TileId;
+  down: TileId;
+  left: TileId;
+  right: TileId;
+}
+
+const isWaterTile = (t: TileId) => t === 'water' || t === 'deep_water';
+const isLushTile = (t: TileId) =>
+  t === 'grass' || t === 'lush_grass' || t === 'forest_floor';
+
+/**
+ * Draws soft pixel-art shoreline foam and biome edge overhangs so adjacent
+ * biomes blend naturally instead of meeting in harsh 90-degree squares.
+ */
+export function drawTileTransitions(
+  ctx: CanvasRenderingContext2D,
+  tileId: TileId,
+  sx: number,
+  sy: number,
+  tileSizePx: number,
+  n: NeighborTiles
+): void {
+  const edge = Math.max(4, Math.floor(tileSizePx * 0.12));
+  const step = Math.max(3, Math.floor(tileSizePx * 0.125));
+
+  // 1. Shoreline foam on water tiles touching non-water land
+  if (isWaterTile(tileId)) {
+    const drawFoam = (x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+      ctx.fillRect(x, y, w, h);
+    };
+    if (!isWaterTile(n.up)) drawFoam(sx, sy, tileSizePx, edge);
+    if (!isWaterTile(n.down)) drawFoam(sx, sy + tileSizePx - edge, tileSizePx, edge);
+    if (!isWaterTile(n.left)) drawFoam(sx, sy, edge, tileSizePx);
+    if (!isWaterTile(n.right)) drawFoam(sx + tileSizePx - edge, sy, edge, tileSizePx);
+
+    // Soft blend between deep_water and shallow water
+    if (tileId === 'deep_water') {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      if (n.up === 'water') ctx.fillRect(sx, sy, tileSizePx, edge + 2);
+      if (n.down === 'water') ctx.fillRect(sx, sy + tileSizePx - edge - 2, tileSizePx, edge + 2);
+      if (n.left === 'water') ctx.fillRect(sx, sy, edge + 2, tileSizePx);
+      if (n.right === 'water') ctx.fillRect(sx + tileSizePx - edge - 2, sy, edge + 2, tileSizePx);
+    }
+    return;
+  }
+
+  // 2. Grass/forest overhang onto sand or desert_sand
+  if (tileId === 'sand' || tileId === 'desert_sand') {
+    const drawFringe = (
+      side: 'up' | 'down' | 'left' | 'right',
+      color: string
+    ) => {
+      ctx.fillStyle = color;
+      for (let i = 0; i < tileSizePx; i += step * 2) {
+        const tooth = (i / (step * 2)) % 2 === 0 ? edge : Math.max(2, edge - 2);
+        if (side === 'up') ctx.fillRect(sx + i, sy, step * 2, tooth);
+        else if (side === 'down')
+          ctx.fillRect(sx + i, sy + tileSizePx - tooth, step * 2, tooth);
+        else if (side === 'left') ctx.fillRect(sx, sy + i, tooth, step * 2);
+        else ctx.fillRect(sx + tileSizePx - tooth, sy + i, tooth, step * 2);
+      }
+    };
+    const grassColor = 'rgba(74, 222, 128, 0.72)';
+    if (isLushTile(n.up)) drawFringe('up', grassColor);
+    if (isLushTile(n.down)) drawFringe('down', grassColor);
+    if (isLushTile(n.left)) drawFringe('left', grassColor);
+    if (isLushTile(n.right)) drawFringe('right', grassColor);
+
+    const snowColor = 'rgba(224, 242, 254, 0.78)';
+    if (n.up === 'snow') drawFringe('up', snowColor);
+    if (n.down === 'snow') drawFringe('down', snowColor);
+    if (n.left === 'snow') drawFringe('left', snowColor);
+    if (n.right === 'snow') drawFringe('right', snowColor);
+  }
+
+  // 3. Snow fringe onto grass
+  if (isLushTile(tileId)) {
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.7)';
+    if (n.up === 'snow') ctx.fillRect(sx, sy, tileSizePx, edge);
+    if (n.down === 'snow') ctx.fillRect(sx, sy + tileSizePx - edge, tileSizePx, edge);
+    if (n.left === 'snow') ctx.fillRect(sx, sy, edge, tileSizePx);
+    if (n.right === 'snow') ctx.fillRect(sx + tileSizePx - edge, sy, edge, tileSizePx);
+  }
+}
+
 export function drawAnimalOverlays(
   ctx: CanvasRenderingContext2D,
   px: number,

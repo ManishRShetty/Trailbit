@@ -29,6 +29,7 @@ import {
   drawPlayerSprite,
   drawSprite,
   drawSwimRipple,
+  drawTileTransitions,
   drawToolSwing,
 } from '@/game/sprites';
 import { loadSaveState, saveGameState } from '@/game/storage';
@@ -966,6 +967,12 @@ export function GameView() {
 
                 // +1px overlap eliminates sub-pixel seams on 125%/150% DPR displays
                 drawSprite(ctx, tile.tile, sx, sy, TILE_PX + 1, false);
+                drawTileTransitions(ctx, tile.tile, sx, sy, TILE_PX, {
+                  up: gen.getTile(tile.x, tile.y - 1).tile,
+                  down: gen.getTile(tile.x, tile.y + 1).tile,
+                  left: gen.getTile(tile.x - 1, tile.y).tile,
+                  right: gen.getTile(tile.x + 1, tile.y).tile,
+                });
 
                 if (tile.prop) {
                   const propKey = tile.prop;
