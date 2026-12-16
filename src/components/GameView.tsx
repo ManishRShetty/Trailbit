@@ -100,6 +100,13 @@ export function GameView() {
   }>({ x: 0.5, y: 0.5, facing: 'down', hp: 100 });
   const modeRef = useRef<GameMode>('explorer');
   const activeToolRef = useRef<ToolId>('knife');
+  const unlockedToolsRef = useRef<ToolId[]>(['knife']);
+  const hasChoppedTreeRef = useRef(false);
+  const hasHuntedSheepRef = useRef(false);
+  const hasBedRef = useRef(false);
+  const respawnPointRef = useRef<{ x: number; y: number } | null>(null);
+  const propHitsRef = useRef<Map<string, number>>(new Map());
+  const achievementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meatRef = useRef(0);
   const tamedCompanionsRef = useRef<WorldEntity[]>([]);
   const reserveCompanionsRef = useRef<TamedCompanionSave[]>([]);
@@ -132,6 +139,10 @@ export function GameView() {
   const [seedInput, setSeedInput] = useState('cozy-meadow');
   const [mode, setMode] = useState<GameMode>('explorer');
   const [activeTool, setActiveTool] = useState<ToolId>('knife');
+  const [unlockedTools, setUnlockedTools] = useState<ToolId[]>(['knife']);
+  const [hasBed, setHasBed] = useState(false);
+  const [respawnPoint, setRespawnPoint] = useState<{ x: number; y: number } | null>(null);
+  const [achievement, setAchievement] = useState<{ title: string; subtitle: string } | null>(null);
   const [playerHp, setPlayerHp] = useState(100);
   const [meatCount, setMeatCount] = useState(0);
   const [tamedCount, setTamedCount] = useState(0);
@@ -170,6 +181,29 @@ export function GameView() {
     }, 3600);
   }, []);
 
+  const showAchievement = useCallback((title: string, subtitle: string) => {
+    setAchievement({ title, subtitle });
+    if (achievementTimerRef.current) clearTimeout(achievementTimerRef.current);
+    achievementTimerRef.current = setTimeout(() => {
+      setAchievement(null);
+    }, 4500);
+  }, []);
+
+  const tryAwardBed = useCallback(() => {
+    if (
+      hasChoppedTreeRef.current &&
+      hasHuntedSheepRef.current &&
+      !hasBedRef.current
+    ) {
+      hasBedRef.current = true;
+      setHasBed(true);
+      showAchievement(
+        'Sweet Dreams!',
+        'Crafted a Bed! Press B or click 🛏️ to set your respawn point.'
+      );
+    }
+  }, [showAchievement]);
+
   const recordDiscovery = useCallback(
     (
       key: string,
@@ -207,7 +241,12 @@ export function GameView() {
       savedTamed?: TamedCompanionSave[],
       savedReserve?: TamedCompanionSave[],
       savedKeys?: KeyId[],
-      savedHunterDefeated?: boolean
+      savedHunterDefeated?: boolean,
+      savedUnlockedTools?: ToolId[],
+      savedChoppedTree?: boolean,
+      savedHuntedSheep?: boolean,
+      savedHasBed?: boolean,
+      savedRespawn?: { x: number; y: number } | null
     ) => {
       const gen = new InfiniteWorldGenerator(nextSeed);
       worldRef.current = gen;
@@ -217,6 +256,23 @@ export function GameView() {
       const nextMeat = savedMeat ?? 0;
       const nextKeys = savedKeys ?? [];
       const nextHunterDefeated = Boolean(savedHunterDefeated);
+      const nextUnlocked: ToolId[] =
+        savedUnlockedTools && savedUnlockedTools.length > 0
+          ? savedUnlockedTools
+          : ['knife'];
+
+      unlockedToolsRef.current = nextUnlocked;
+      hasChoppedTreeRef.current = Boolean(savedChoppedTree);
+      hasHuntedSheepRef.current = Boolean(savedHuntedSheep);
+      hasBedRef.current = Boolean(savedHasBed);
+      respawnPointRef.current = savedRespawn ?? null;
+      if (!nextUnlocked.includes(activeToolRef.current)) {
+        activeToolRef.current = 'knife';
+        setActiveTool('knife');
+      }
+      setUnlockedTools(nextUnlocked);
+      setHasBed(hasBedRef.current);
+      setRespawnPoint(respawnPointRef.current);
 
       playerRef.current = {
         x: spawn.x,
@@ -286,6 +342,11 @@ export function GameView() {
         playerY: spawn.y,
         playerHp: nextHp,
         meatCount: nextMeat,
+        unlockedTools: unlockedToolsRef.current,
+        hasChoppedTree: hasChoppedTreeRef.current,
+        hasHuntedSheep: hasHuntedSheepRef.current,
+        hasBed: hasBedRef.current,
+        respawnPoint: respawnPointRef.current,
         tamedCompanions: serializeTamed(),
         reserveCompanions: reserveCompanionsRef.current,
         collectedKeys: collectedKeysRef.current,
@@ -368,7 +429,12 @@ export function GameView() {
           saved.tamedCompanions,
           saved.reserveCompanions,
           saved.collectedKeys,
-          saved.hunterDefeated
+          saved.hunterDefeated,
+          saved.unlockedTools,
+          saved.hasChoppedTree,
+          saved.hasHuntedSheep,
+          saved.hasBed,
+          saved.respawnPoint
         );
       } else {
         initWorld('cozy-meadow');
@@ -401,10 +467,34 @@ export function GameView() {
     showToast('Ate Meat (+25 HP)');
   }, [showToast]);
 
-  const selectTool = useCallback((tool: ToolId) => {
-    activeToolRef.current = tool;
-    setActiveTool(tool);
-  }, []);
+  const selectTool = useCallback(
+    (tool: ToolId) => {
+      if (!unlockedToolsRef.current.includes(tool)) {
+        showToast(
+          tool === 'axe'
+            ? 'Axe locked! Cut down a tree with your Knife (F) to unlock it.'
+            : 'Pickaxe locked! Break a rock with Knife/Axe (F) to unlock it.'
+        );
+        return;
+      }
+      activeToolRef.current = tool;
+      setActiveTool(tool);
+    },
+    [showToast]
+  );
+
+  const handleUseBed = useCallback(() => {
+    if (!hasBedRef.current) return;
+    const pos = {
+      x: Math.round(playerRef.current.x * 10) / 10,
+      y: Math.round(playerRef.current.y * 10) / 10,
+    };
+    respawnPointRef.current = pos;
+    setRespawnPoint(pos);
+    showToast(
+      `Respawn point set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)})!`
+    );
+  }, [showToast]);
 
   const handleUseTool = useCallback(() => {
     const gen = worldRef.current;
@@ -416,149 +506,184 @@ export function GameView() {
     const tx = Math.floor(playerRef.current.x);
     const ty = Math.floor(playerRef.current.y);
 
-    if (tool === 'axe' || tool === 'pickaxe') {
-      const validSet = tool === 'axe' ? AXE_PROPS : PICKAXE_PROPS;
-      let bestTile: WorldTile | null = null;
-      let bestDist = 1.95;
+    // 1. If Knife is equipped in Survival mode, check for nearby animal first
+    if (tool === 'knife' && modeRef.current === 'survival') {
+      const { cx, cy } = worldToChunk(tx, ty);
+      let closest: WorldEntity | null = null;
+      let closestDist = 2.05;
 
-      for (let oy = -2; oy <= 2; oy++) {
-        for (let ox = -2; ox <= 2; ox++) {
-          const t = gen.getTile(tx + ox, ty + oy);
-          if (t.prop && validSet.has(t.prop)) {
-            const d = Math.hypot(
-              t.x + 0.5 - playerRef.current.x,
-              t.y + 0.5 - playerRef.current.y
-            );
-            if (d < bestDist) {
-              bestDist = d;
-              bestTile = t;
-            }
-          }
+      const candidates: WorldEntity[] = [];
+      if (activeHunterRef.current?.alive) {
+        candidates.push(activeHunterRef.current);
+      }
+      for (let cyOff = -1; cyOff <= 1; cyOff++) {
+        for (let cxOff = -1; cxOff <= 1; cxOff++) {
+          const ch = gen.getChunk(cx + cxOff, cy + cyOff);
+          candidates.push(...ch.entities);
         }
       }
 
-      if (bestTile && bestTile.prop) {
-        const clearedName = bestTile.prop.replace(/_/g, ' ');
-        bestTile.prop = null;
-        bestTile.solid = false;
-        showToast(
-          tool === 'axe'
-            ? `Chopped ${clearedName}!`
-            : `Mined ${clearedName}!`
+      for (const ent of candidates) {
+        if (!ent.alive || ent.tamed) continue;
+        const d = Math.hypot(
+          ent.x - playerRef.current.x,
+          ent.y - playerRef.current.y
         );
-      }
-      return;
-    }
-
-    // Knife tool: fight/hunt animals
-    if (modeRef.current !== 'survival') {
-      showToast('Switch to Survival Mode to fight animals with the Knife.');
-      return;
-    }
-
-    const { cx, cy } = worldToChunk(tx, ty);
-    let closest: WorldEntity | null = null;
-    let closestDist = 2.05;
-
-    const candidates: WorldEntity[] = [];
-    if (activeHunterRef.current?.alive) {
-      candidates.push(activeHunterRef.current);
-    }
-    for (let cyOff = -1; cyOff <= 1; cyOff++) {
-      for (let cxOff = -1; cxOff <= 1; cxOff++) {
-        const ch = gen.getChunk(cx + cxOff, cy + cyOff);
-        candidates.push(...ch.entities);
-      }
-    }
-
-    for (const ent of candidates) {
-      if (!ent.alive || ent.tamed) continue;
-      const d = Math.hypot(
-        ent.x - playerRef.current.x,
-        ent.y - playerRef.current.y
-      );
-      if (d < closestDist) {
-        closestDist = d;
-        closest = ent;
-      }
-    }
-
-    if (!closest) return;
-
-    const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
-    closest.hp = Math.max(0, closest.hp - knifeDmg);
-    if (closest.hp <= 0) {
-      closest.alive = false;
-      if (closest.isBoss && closest.bossId) {
-        const bDef = BOSS_CATALOG[closest.bossId];
-        if (closest.bossId === 'apex_hunter') {
-          hunterDefeatedRef.current = true;
-          setHunterDefeated(true);
-          activeHunterRef.current = null;
-          showToast(
-            'Victory! You defeated the Apex Human Hunter and saved the wilds of Trailbit!'
-          );
-          return;
+        if (d < closestDist) {
+          closestDist = d;
+          closest = ent;
         }
-        if (bDef.keyId && !collectedKeysRef.current.includes(bDef.keyId)) {
-          collectedKeysRef.current = [...collectedKeysRef.current, bDef.keyId];
-          setCollectedKeys(collectedKeysRef.current);
-          const allDone =
-            collectedKeysRef.current.length >= ALL_KEY_IDS.length &&
-            !hunterDefeatedRef.current;
+      }
 
-          if (allDone && !activeHunterRef.current) {
-            const hDef = BOSS_CATALOG.apex_hunter;
-            activeHunterRef.current = {
-              id: 'boss:apex_hunter',
-              kind: 'apex_hunter',
-              name: hDef.name,
-              x: playerRef.current.x + 8,
-              y: playerRef.current.y + 8,
-              homeX: playerRef.current.x,
-              homeY: playerRef.current.y,
-              vx: 0,
-              vy: 0,
-              facing: 'down',
-              state: 'attack_player',
-              stateTimer: 1,
-              alive: true,
-              respawnTimer: 0,
-              hp: hDef.maxHp,
-              maxHp: hDef.maxHp,
-              friendship: 0,
-              tamed: false,
-              attackCooldown: 0,
-              isBoss: true,
-              bossId: 'apex_hunter',
-            };
-            showToast(
-              `Claimed ${bDef.keyName}! All 6 Keys united — ${hDef.taunt}`
-            );
-          } else {
-            showToast(
-              `Defeated ${bDef.name}! Obtained ${bDef.keyName} (+5 Knife DMG)!`
-            );
+      if (closest) {
+        const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
+        closest.hp = Math.max(0, closest.hp - knifeDmg);
+        if (closest.hp <= 0) {
+          closest.alive = false;
+          if (closest.isBoss && closest.bossId) {
+            const bDef = BOSS_CATALOG[closest.bossId];
+            if (closest.bossId === 'apex_hunter') {
+              hunterDefeatedRef.current = true;
+              setHunterDefeated(true);
+              activeHunterRef.current = null;
+              showToast(
+                'Victory! You defeated the Apex Human Hunter and saved the wilds of Trailbit!'
+              );
+              return;
+            }
+            if (bDef.keyId && !collectedKeysRef.current.includes(bDef.keyId)) {
+              collectedKeysRef.current = [...collectedKeysRef.current, bDef.keyId];
+              setCollectedKeys(collectedKeysRef.current);
+              const allDone =
+                collectedKeysRef.current.length >= ALL_KEY_IDS.length &&
+                !hunterDefeatedRef.current;
+
+              if (allDone && !activeHunterRef.current) {
+                const hDef = BOSS_CATALOG.apex_hunter;
+                activeHunterRef.current = {
+                  id: 'boss:apex_hunter',
+                  kind: 'apex_hunter',
+                  name: hDef.name,
+                  x: playerRef.current.x + 8,
+                  y: playerRef.current.y + 8,
+                  homeX: playerRef.current.x,
+                  homeY: playerRef.current.y,
+                  vx: 0,
+                  vy: 0,
+                  facing: 'down',
+                  state: 'attack_player',
+                  stateTimer: 1,
+                  alive: true,
+                  respawnTimer: 0,
+                  hp: hDef.maxHp,
+                  maxHp: hDef.maxHp,
+                  friendship: 0,
+                  tamed: false,
+                  attackCooldown: 0,
+                  isBoss: true,
+                  bossId: 'apex_hunter',
+                };
+                showToast(
+                  `Claimed ${bDef.keyName}! All 6 Keys united — ${hDef.taunt}`
+                );
+              } else {
+                showToast(
+                  `Defeated ${bDef.name}! Obtained ${bDef.keyName} (+5 Knife DMG)!`
+                );
+              }
+            } else {
+              showToast(`Defeated ${bDef.name}!`);
+            }
+            return;
           }
+
+          closest.respawnTimer = 25;
+          if (closest.kind === 'sheep') {
+            hasHuntedSheepRef.current = true;
+          }
+          const stats = getCritterStats(closest.kind as CritterId);
+          if (stats.meatDrop > 0) {
+            meatRef.current += stats.meatDrop;
+            setMeatCount(meatRef.current);
+            showToast(`Hunted ${closest.name} (+${stats.meatDrop} Meat)`);
+          } else {
+            showToast(`Defeated ${closest.name}!`);
+          }
+          tryAwardBed();
         } else {
-          showToast(`Defeated ${bDef.name}!`);
+          showToast(`Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP)`);
         }
         return;
       }
+    }
 
-      closest.respawnTimer = 25;
-      const stats = getCritterStats(closest.kind as CritterId);
-      if (stats.meatDrop > 0) {
-        meatRef.current += stats.meatDrop;
-        setMeatCount(meatRef.current);
-        showToast(`Hunted ${closest.name} (+${stats.meatDrop} Meat)`);
+    // 2. Break nearby props (trees, bushes, rocks) — wrong tool takes 3 strikes & unlocks the right tool!
+    let bestTile: WorldTile | null = null;
+    let bestDist = 1.95;
+    for (let oy = -2; oy <= 2; oy++) {
+      for (let ox = -2; ox <= 2; ox++) {
+        const t = gen.getTile(tx + ox, ty + oy);
+        if (t.prop && (AXE_PROPS.has(t.prop) || PICKAXE_PROPS.has(t.prop))) {
+          const d = Math.hypot(
+            t.x + 0.5 - playerRef.current.x,
+            t.y + 0.5 - playerRef.current.y
+          );
+          if (d < bestDist) {
+            bestDist = d;
+            bestTile = t;
+          }
+        }
+      }
+    }
+
+    if (!bestTile || !bestTile.prop) return;
+
+    const prop = bestTile.prop;
+    const isTree = prop === 'oak_tree' || prop === 'pine_tree' || prop === 'snow_pine';
+    const isWoodProp = AXE_PROPS.has(prop);
+    const isRockProp = PICKAXE_PROPS.has(prop);
+
+    const hasRightTool =
+      (isWoodProp && tool === 'axe') || (isRockProp && tool === 'pickaxe');
+    const hitsRequired = hasRightTool ? 1 : 3;
+    const tileKey = `${bestTile.x},${bestTile.y}`;
+    const hits = (propHitsRef.current.get(tileKey) ?? 0) + 1;
+
+    if (hits < hitsRequired) {
+      propHitsRef.current.set(tileKey, hits);
+      showToast(
+        `${isRockProp ? 'Chipping rock' : 'Cutting'} (${hits}/${hitsRequired})...`
+      );
+      return;
+    }
+
+    propHitsRef.current.delete(tileKey);
+    const clearedName = prop.replace(/_/g, ' ');
+    bestTile.prop = null;
+    bestTile.solid = false;
+
+    if (isTree) {
+      hasChoppedTreeRef.current = true;
+      if (!unlockedToolsRef.current.includes('axe')) {
+        unlockedToolsRef.current = [...unlockedToolsRef.current, 'axe'];
+        setUnlockedTools(unlockedToolsRef.current);
+        showAchievement('Lumberjack!', 'You earned the Axe (Press 2)!');
       } else {
-        showToast(`Defeated ${closest.name}!`);
+        showToast(`Chopped ${clearedName}!`);
+      }
+      tryAwardBed();
+    } else if (isRockProp) {
+      if (!unlockedToolsRef.current.includes('pickaxe')) {
+        unlockedToolsRef.current = [...unlockedToolsRef.current, 'pickaxe'];
+        setUnlockedTools(unlockedToolsRef.current);
+        showAchievement('Stone Breaker!', 'You earned the Pickaxe (Press 3)!');
+      } else {
+        showToast(`Mined ${clearedName}!`);
       }
     } else {
-      showToast(`Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP)`);
+      showToast(`Cleared ${clearedName}!`);
     }
-  }, [showToast]);
+  }, [showAchievement, showToast, tryAwardBed]);
 
   const handleInteract = useCallback(() => {
     const target = nearbyTargetRef.current;
@@ -695,6 +820,9 @@ export function GameView() {
       } else if (key === 'h') {
         e.preventDefault();
         handleEatMeat();
+      } else if (key === 'b') {
+        e.preventDefault();
+        handleUseBed();
       } else if (key === '1') {
         selectTool('knife');
       } else if (key === '2') {
@@ -712,7 +840,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleEatMeat, handleInteract, handleUseTool, logOpen, selectTool]);
+  }, [handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically
   useEffect(() => {
@@ -725,6 +853,11 @@ export function GameView() {
         playerY: playerRef.current.y,
         playerHp: playerRef.current.hp,
         meatCount: meatRef.current,
+        unlockedTools: unlockedToolsRef.current,
+        hasChoppedTree: hasChoppedTreeRef.current,
+        hasHuntedSheep: hasHuntedSheepRef.current,
+        hasBed: hasBedRef.current,
+        respawnPoint: respawnPointRef.current,
         tamedCompanions: serializeTamed(),
         reserveCompanions: reserveCompanionsRef.current,
         collectedKeys: collectedKeysRef.current,
@@ -919,12 +1052,14 @@ export function GameView() {
             if (modeRef.current !== 'survival') return;
             playerRef.current.hp = Math.max(0, playerRef.current.hp - amount);
             if (playerRef.current.hp <= 0) {
-              const spawn = gen.findSafeSpawn();
+              const spawn = respawnPointRef.current ?? gen.findSafeSpawn();
               playerRef.current.x = spawn.x;
               playerRef.current.y = spawn.y;
               playerRef.current.hp = 100;
               showToast(
-                `Knocked out by ${attackerName}! Respawned safely at camp.`
+                respawnPointRef.current
+                  ? `Knocked out by ${attackerName}! Respawned at your Bed.`
+                  : `Knocked out by ${attackerName}! Respawned safely at camp.`
               );
             }
           },
@@ -1018,6 +1153,20 @@ export function GameView() {
                 }
               }
             }
+          }
+
+          // Draw custom Bed respawn marker if set
+          if (respawnPointRef.current) {
+            const bx = Math.floor((respawnPointRef.current.x - 0.5) * TILE_PX - camX);
+            const by = Math.floor((respawnPointRef.current.y - 0.5) * TILE_PX - camY);
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+            ctx.fillRect(bx + 6, by + 6, TILE_PX - 12, TILE_PX - 12);
+            ctx.font = `${Math.floor(TILE_PX * 0.52)}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🛏️', bx + TILE_PX / 2, by + TILE_PX / 2);
+            ctx.restore();
           }
 
           // Collect alive animals for Y-sorting
@@ -1501,7 +1650,7 @@ export function GameView() {
           </div>
         )}
 
-        {/* 3-Slot Wooden Pixel Hotbar */}
+        {/* 3-Slot Wooden Pixel Hotbar + Bed */}
         <div className="pointer-events-auto flex items-center gap-2">
           {(
             [
@@ -1509,30 +1658,70 @@ export function GameView() {
               { id: 'axe', src: '/ui/slot_axe.png', title: 'Axe (2)' },
               { id: 'pickaxe', src: '/ui/slot_pickaxe.png', title: 'Pickaxe (3)' },
             ] as const
-          ).map((slot) => (
+          ).map((slot) => {
+            const unlocked = unlockedTools.includes(slot.id);
+            return (
+              <button
+                key={slot.id}
+                type="button"
+                title={unlocked ? slot.title : `${slot.title} — Locked`}
+                onClick={() => selectTool(slot.id)}
+                className={`relative transition-transform ${
+                  !unlocked
+                    ? 'opacity-40 grayscale cursor-not-allowed'
+                    : activeTool === slot.id
+                    ? 'scale-110 drop-shadow-[0_0_10px_rgba(168,85,247,0.85)]'
+                    : 'opacity-85 hover:opacity-100 hover:scale-105'
+                }`}
+              >
+                <Image
+                  src={slot.src}
+                  alt={slot.title}
+                  width={58}
+                  height={58}
+                  unoptimized
+                  className="[image-rendering:pixelated]"
+                />
+                {!unlocked && (
+                  <span className="absolute inset-0 flex items-center justify-center text-lg drop-shadow">
+                    🔒
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {hasBed && (
             <button
-              key={slot.id}
               type="button"
-              title={slot.title}
-              onClick={() => selectTool(slot.id)}
-              className={`relative transition-transform ${
-                activeTool === slot.id
-                  ? 'scale-110 drop-shadow-[0_0_10px_rgba(168,85,247,0.85)]'
-                  : 'opacity-85 hover:opacity-100 hover:scale-105'
-              }`}
+              onClick={handleUseBed}
+              title={
+                respawnPoint
+                  ? `Set Respawn Bed (B) — Currently (${Math.floor(respawnPoint.x)}, ${Math.floor(respawnPoint.y)})`
+                  : 'Place Bed / Set Respawn Point (B)'
+              }
+              className="flex h-[54px] w-[54px] items-center justify-center rounded-xl border-2 border-[#3b200e] bg-[#6e4022]/95 text-2xl shadow-lg transition hover:scale-105"
             >
-              <Image
-                src={slot.src}
-                alt={slot.title}
-                width={58}
-                height={58}
-                unoptimized
-                className="[image-rendering:pixelated]"
-              />
+              🛏️
             </button>
-          ))}
+          )}
         </div>
       </div>
+
+      {/* Achievement Banner at Top */}
+      {achievement && (
+        <div className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4">
+          <div className="flex items-center gap-3 rounded-2xl border-2 border-amber-400/70 bg-slate-900/95 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+            <span className="text-xl">🏆</span>
+            <div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                Achievement Unlocked: {achievement.title}
+              </div>
+              <div className="text-xs text-slate-200">{achievement.subtitle}</div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Incoming Squad Battle Invite */}
       {pendingInvite && !activeBattle && (

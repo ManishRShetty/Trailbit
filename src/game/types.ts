@@ -158,6 +158,11 @@ export interface SaveState {
   playerY: number;
   playerHp: number;
   meatCount: number;
+  unlockedTools: ToolId[];
+  hasChoppedTree: boolean;
+  hasHuntedSheep: boolean;
+  hasBed: boolean;
+  respawnPoint: { x: number; y: number } | null;
   tamedCompanions: TamedCompanionSave[];
   reserveCompanions: TamedCompanionSave[];
   collectedKeys: KeyId[];

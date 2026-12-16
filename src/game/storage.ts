@@ -22,6 +22,18 @@ export function loadSaveState(): SaveState | null {
         playerY: parsed.playerY,
         playerHp: typeof parsed.playerHp === 'number' ? parsed.playerHp : 100,
         meatCount: typeof parsed.meatCount === 'number' ? parsed.meatCount : 0,
+        unlockedTools: Array.isArray(parsed.unlockedTools)
+          ? parsed.unlockedTools
+          : ['knife'],
+        hasChoppedTree: Boolean(parsed.hasChoppedTree),
+        hasHuntedSheep: Boolean(parsed.hasHuntedSheep),
+        hasBed: Boolean(parsed.hasBed),
+        respawnPoint:
+          parsed.respawnPoint &&
+          typeof parsed.respawnPoint.x === 'number' &&
+          typeof parsed.respawnPoint.y === 'number'
+            ? parsed.respawnPoint
+            : null,
         tamedCompanions: Array.isArray(parsed.tamedCompanions)
           ? parsed.tamedCompanions
           : [],
