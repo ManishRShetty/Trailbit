@@ -51,11 +51,25 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     id: 'deep_water',
     gridSize: 16,
     placeholder: { bg: '#1d4ed8' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 16,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   water: {
     id: 'water',
     gridSize: 16,
     placeholder: { bg: '#3b82f6' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 0,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   sand: {
     id: 'sand',
@@ -109,21 +123,49 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     id: 'desert_sand',
     gridSize: 16,
     placeholder: { bg: '#fbbf24' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 32,
+      sy: 0,
+      sw: 16,
+      sh: 16,
+    },
   },
   snow: {
     id: 'snow',
     gridSize: 16,
     placeholder: { bg: '#e0f2fe' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 0,
+      sy: 16,
+      sw: 16,
+      sh: 16,
+    },
   },
   ice: {
     id: 'ice',
     gridSize: 16,
     placeholder: { bg: '#7dd3fc' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 16,
+      sy: 16,
+      sw: 16,
+      sh: 16,
+    },
   },
   stone_path: {
     id: 'stone_path',
     gridSize: 16,
     placeholder: { bg: '#d6d3d1' },
+    sheet: {
+      src: '/sprites/tiles_extra.png',
+      sx: 32,
+      sy: 16,
+      sw: 16,
+      sh: 16,
+    },
   },
 
   // Props (Trees are 2 blocks tall!)

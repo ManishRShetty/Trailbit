@@ -964,7 +964,8 @@ export function GameView() {
                 const sx = Math.floor(tile.x * TILE_PX - camX);
                 const sy = Math.floor(tile.y * TILE_PX - camY);
 
-                drawSprite(ctx, tile.tile, sx, sy, TILE_PX, false);
+                // +1px overlap eliminates sub-pixel seams on 125%/150% DPR displays
+                drawSprite(ctx, tile.tile, sx, sy, TILE_PX + 1, false);
 
                 if (tile.prop) {
                   const propKey = tile.prop;
