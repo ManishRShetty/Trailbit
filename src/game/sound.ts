@@ -96,6 +96,10 @@ class SoundEngine {
   playSplash(): void {
     this.tone(260, 140, 0.11, 'sine', 0.08);
   }
+
+  playDash(): void {
+    this.tone(320, 640, 0.1, 'sine', 0.11);
+  }
 }
 
 export const sfx = new SoundEngine();

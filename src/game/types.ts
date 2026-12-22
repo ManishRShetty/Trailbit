@@ -125,6 +125,8 @@ export interface WorldEntity {
   attackCooldown: number;
   isBoss?: boolean;
   bossId?: BossId;
+  specialCooldown?: number;
+  specialTelegraph?: number;
 }
 
 export interface Chunk {

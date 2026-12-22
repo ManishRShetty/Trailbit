@@ -3,8 +3,10 @@ import { classifyBiome, CRITTER_CATALOG, getCritterStats } from './biomes';
 import { fbm2D, hash2D, hashString, mulberry32 } from './noise';
 import {
   BiomeId,
+  BossId,
   Chunk,
   CritterId,
+  KeyId,
   PropId,
   StructureId,
   TileId,
@@ -399,5 +401,53 @@ export class InfiniteWorldGenerator {
       }
     }
     return { x: 0.5, y: 0.5 };
+  }
+
+  /**
+   * Scans surrounding chunks for the nearest unclaimed Biome Boss Guardian.
+   */
+  findNearestUnclaimedBoss(
+    fromX: number,
+    fromY: number,
+    collectedKeys: KeyId[],
+    maxChunkRadius = 10
+  ): { bossId: BossId; name: string; x: number; y: number; dist: number } | null {
+    const startCx = Math.floor(fromX / CHUNK_SIZE);
+    const startCy = Math.floor(fromY / CHUNK_SIZE);
+    let best: {
+      bossId: BossId;
+      name: string;
+      x: number;
+      y: number;
+      dist: number;
+    } | null = null;
+
+    for (let r = 0; r <= maxChunkRadius; r++) {
+      for (let cy = startCy - r; cy <= startCy + r; cy++) {
+        for (let cx = startCx - r; cx <= startCx + r; cx++) {
+          if (Math.abs(cx - startCx) !== r && Math.abs(cy - startCy) !== r) {
+            continue;
+          }
+          const ch = this.getChunk(cx, cy);
+          for (const ent of ch.entities) {
+            if (!ent.alive || !ent.isBoss || !ent.bossId) continue;
+            const bDef = BOSS_CATALOG[ent.bossId];
+            if (bDef.keyId && collectedKeys.includes(bDef.keyId)) continue;
+            const dist = Math.hypot(ent.x - fromX, ent.y - fromY);
+            if (!best || dist < best.dist) {
+              best = {
+                bossId: ent.bossId,
+                name: bDef.name,
+                x: ent.x,
+                y: ent.y,
+                dist,
+              };
+            }
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return best;
   }
 }

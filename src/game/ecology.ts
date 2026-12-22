@@ -194,6 +194,43 @@ export function updateEcosystem(
       const distToPlayer = Math.hypot(ctx.playerX - ent.x, ctx.playerY - ent.y);
       if (distToPlayer < aggroRange) {
         ent.state = 'attack_player';
+
+        // Boss special telegraph & lunge attack
+        if (ent.isBoss) {
+          if (ent.specialTelegraph && ent.specialTelegraph > 0) {
+            ent.specialTelegraph -= dt;
+            if (ent.specialTelegraph <= 0) {
+              ent.specialTelegraph = 0;
+              ent.specialCooldown = 4.5;
+              const dx = ctx.playerX - ent.x;
+              const dy = ctx.playerY - ent.y;
+              const len = Math.hypot(dx, dy) || 1;
+              updateFacing(ent, dx, dy);
+              const lungeDist = Math.min(2.6, Math.max(0.8, len - 0.5));
+              const nx = ent.x + (dx / len) * lungeDist;
+              const ny = ent.y + (dy / len) * lungeDist;
+              if (canAnimalStep(gen, ent, nx, ny)) {
+                ent.x = nx;
+                ent.y = ny;
+              }
+              const postDist = Math.hypot(ctx.playerX - ent.x, ctx.playerY - ent.y);
+              if (postDist < 1.85) {
+                ctx.onPlayerDamaged(
+                  Math.round(stats.attackDamage * 1.45),
+                  `${ent.name} (Lunge)`
+                );
+              }
+            }
+            continue;
+          }
+
+          ent.specialCooldown = (ent.specialCooldown ?? 3.5) - dt;
+          if (ent.specialCooldown <= 0 && distToPlayer < 6.0 && distToPlayer > 1.2) {
+            ent.specialTelegraph = 0.75;
+            continue;
+          }
+        }
+
         if (distToPlayer < hitRange) {
           if (ent.attackCooldown <= 0) {
             ctx.onPlayerDamaged(stats.attackDamage, ent.name);

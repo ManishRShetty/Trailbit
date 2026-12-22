@@ -815,6 +815,23 @@ export function drawAnimalOverlays(
     topY -= 7;
   }
 
+  // Boss special attack telegraph ring
+  if (ent.isBoss && ent.specialTelegraph && ent.specialTelegraph > 0) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(
+      cx,
+      py + tileSizePx * 0.55,
+      tileSizePx * (0.65 + (0.75 - ent.specialTelegraph) * 0.6),
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Boss crown label
   if (ent.isBoss) {
     ctx.save();
@@ -822,10 +839,14 @@ export function drawAnimalOverlays(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    const text = `👑 BOSS`;
+    const text =
+      ent.specialTelegraph && ent.specialTelegraph > 0
+        ? '⚠️ LUNGE!'
+        : '👑 BOSS';
     const tw = ctx.measureText(text).width + 6;
     ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle =
+      ent.specialTelegraph && ent.specialTelegraph > 0 ? '#f87171' : '#facc15';
     ctx.fillText(text, cx, topY - 1);
     ctx.restore();
     return;

@@ -97,6 +97,7 @@ interface InteractableTarget {
 
 export function GameView() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<InfiniteWorldGenerator | null>(null);
   const worldIdRef = useRef('world-1');
   const worldNameRef = useRef('Cozy World');
@@ -117,6 +118,8 @@ export function GameView() {
   const hasBedRef = useRef(false);
   const respawnPointRef = useRef<{ x: number; y: number } | null>(null);
   const propHitsRef = useRef<Map<string, number>>(new Map());
+  const dashTimerRef = useRef(0);
+  const dashCooldownRef = useRef(0);
   const achievementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meatRef = useRef(0);
   const tamedCompanionsRef = useRef<WorldEntity[]>([]);
@@ -187,6 +190,11 @@ export function GameView() {
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   const [showLabels, setShowLabels] = useState(true);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
+  const [bossCompass, setBossCompass] = useState<{
+    name: string;
+    dist: number;
+    angleDeg: number;
+  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -559,6 +567,20 @@ export function GameView() {
         sfx.playHit();
         const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
         closest.hp = Math.max(0, closest.hp - knifeDmg);
+
+        // Knockback away from player
+        if (closest.hp > 0) {
+          const kx = closest.x - playerRef.current.x;
+          const ky = closest.y - playerRef.current.y;
+          const kLen = Math.hypot(kx, ky) || 1;
+          const nx = closest.x + (kx / kLen) * 0.75;
+          const ny = closest.y + (ky / kLen) * 0.75;
+          const destTile = gen.getTile(Math.floor(nx), Math.floor(ny));
+          if (!destTile.solid) {
+            closest.x = nx;
+            closest.y = ny;
+          }
+        }
         if (closest.hp <= 0) {
           closest.alive = false;
           if (closest.isBoss && closest.bossId) {
@@ -820,6 +842,13 @@ export function GameView() {
     inLauncherRef.current = inLauncher;
   }, [inLauncher, menuOpen, logOpen, activeBattle]);
 
+  const handleDash = useCallback(() => {
+    if (pausedRef.current || dashCooldownRef.current > 0) return;
+    dashTimerRef.current = 0.22;
+    dashCooldownRef.current = 0.85;
+    sfx.playDash();
+  }, []);
+
   // Keyboard listeners
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -840,9 +869,12 @@ export function GameView() {
       }
       const key = e.key.toLowerCase();
       keysRef.current[key] = true;
-      if (key === 'e' || key === ' ') {
+      if (key === 'e') {
         e.preventDefault();
         handleInteract();
+      } else if (key === ' ') {
+        e.preventDefault();
+        handleDash();
       } else if (key === 'f') {
         e.preventDefault();
         handleUseTool();
@@ -869,7 +901,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
+  }, [handleDash, handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically while playing
   useEffect(() => {
@@ -971,6 +1003,12 @@ export function GameView() {
             slashAnimRef.current.active = false;
           }
         }
+        if (dashTimerRef.current > 0) {
+          dashTimerRef.current = Math.max(0, dashTimerRef.current - dt);
+        }
+        if (dashCooldownRef.current > 0) {
+          dashCooldownRef.current = Math.max(0, dashCooldownRef.current - dt);
+        }
 
         // 1. Player movement (slower when swimming in water/deep_water)
         const keys = keysRef.current;
@@ -1000,12 +1038,23 @@ export function GameView() {
         prevInWaterRef.current = playerInWater;
 
         const isMoving = dx !== 0 || dy !== 0;
-        if (isMoving) {
-          const len = Math.hypot(dx, dy);
-          dx /= len;
-          dy /= len;
+        const isDashing = dashTimerRef.current > 0;
+        if (isMoving || isDashing) {
+          let moveDx = dx;
+          let moveDy = dy;
+          if (!isMoving && isDashing) {
+            if (playerRef.current.facing === 'up') moveDy = -1;
+            else if (playerRef.current.facing === 'down') moveDy = 1;
+            else if (playerRef.current.facing === 'left') moveDx = -1;
+            else moveDx = 1;
+          }
+          const len = Math.hypot(moveDx, moveDy) || 1;
+          moveDx /= len;
+          moveDy /= len;
           let speedMult = 1;
-          if (underPlayer.tile === 'deep_water') {
+          if (isDashing) {
+            speedMult = 2.85;
+          } else if (underPlayer.tile === 'deep_water') {
             speedMult = SWIM_DEEP_MULT;
           } else if (underPlayer.tile === 'water') {
             speedMult = SWIM_SHALLOW_MULT;
@@ -1013,8 +1062,8 @@ export function GameView() {
             speedMult = SPRINT_MULT;
           }
           const speed = PLAYER_SPEED * speedMult;
-          const nextX = playerRef.current.x + dx * speed * dt;
-          const nextY = playerRef.current.y + dy * speed * dt;
+          const nextX = playerRef.current.x + moveDx * speed * dt;
+          const nextY = playerRef.current.y + moveDy * speed * dt;
 
           if (canWalkTo(nextX, playerRef.current.y)) {
             playerRef.current.x = nextX;
@@ -1087,6 +1136,7 @@ export function GameView() {
           playerY: playerRef.current.y,
           onPlayerDamaged: (amount, attackerName) => {
             if (modeRef.current !== 'survival') return;
+            if (dashTimerRef.current > 0) return; // i-frames during Dodge Dash
             sfx.playHurt();
             playerRef.current.hp = Math.max(0, playerRef.current.hp - amount);
             if (playerRef.current.hp <= 0) {
@@ -1250,7 +1300,22 @@ export function GameView() {
                 if (rp.swimming) {
                   drawSwimRipple(ctx, rx, ry, tilePx, timeSec);
                 }
-                drawPlayerSprite(
+                if (dashTimerRef.current > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(
+                  px + tilePx / 2,
+                  py + tilePx / 2,
+                  tilePx * 0.55,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.stroke();
+                ctx.restore();
+              }
+              drawPlayerSprite(
                   ctx,
                   rx,
                   ry,
@@ -1287,6 +1352,21 @@ export function GameView() {
             draw: () => {
               if (playerInWater) {
                 drawSwimRipple(ctx, px, py, tilePx, timeSec);
+              }
+              if (dashTimerRef.current > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(
+                  px + tilePx / 2,
+                  py + tilePx / 2,
+                  tilePx * 0.55,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.stroke();
+                ctx.restore();
               }
               drawPlayerSprite(
                 ctx,
@@ -1425,6 +1505,60 @@ export function GameView() {
                 : bestTarget.label
               : null
           );
+
+          // Update Key Compass & Minimap
+          const nearestBoss = gen.findNearestUnclaimedBoss(
+            playerRef.current.x,
+            playerRef.current.y,
+            collectedKeysRef.current,
+            10
+          );
+          if (nearestBoss) {
+            const angleDeg =
+              (Math.atan2(
+                nearestBoss.y - playerRef.current.y,
+                nearestBoss.x - playerRef.current.x
+              ) *
+                180) /
+                Math.PI +
+              90;
+            setBossCompass({
+              name: nearestBoss.name,
+              dist: Math.round(nearestBoss.dist),
+              angleDeg,
+            });
+          } else {
+            setBossCompass(null);
+          }
+
+          const mini = minimapRef.current;
+          if (mini) {
+            const mctx = mini.getContext('2d');
+            if (mctx) {
+              const radius = 14;
+              const cell = 3; // 29 * 3 = 87px
+              for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                  const mt = gen.getTile(tx + dx, ty + dy);
+                  mctx.fillStyle = BIOME_CATALOG[mt.biome].badgeColor;
+                  mctx.fillRect((dx + radius) * cell, (dy + radius) * cell, cell, cell);
+                }
+              }
+              // Draw nearby bosses as gold dots
+              for (const ent of simEntities) {
+                if (!ent.alive || !ent.isBoss) continue;
+                const bdx = Math.round(ent.x - tx);
+                const bdy = Math.round(ent.y - ty);
+                if (Math.abs(bdx) <= radius && Math.abs(bdy) <= radius) {
+                  mctx.fillStyle = '#facc15';
+                  mctx.fillRect((bdx + radius) * cell - 1, (bdy + radius) * cell - 1, 5, 5);
+                }
+              }
+              // Draw player dot in center
+              mctx.fillStyle = '#ffffff';
+              mctx.fillRect(radius * cell - 1, radius * cell - 1, 5, 5);
+            }
+          }
         }
       }
 
@@ -1757,8 +1891,8 @@ export function GameView() {
           </div>
         </div>
 
-        {/* Right: Single Pause / Menu Button */}
-        <div className="pointer-events-auto">
+        {/* Right: Single Pause / Menu Button + Minimap & Key Compass */}
+        <div className="pointer-events-auto flex flex-col items-end gap-2">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
@@ -1767,6 +1901,33 @@ export function GameView() {
             <span>⏸</span>
             <span>Menu</span>
           </button>
+
+          {!inLauncher && (
+            <div className="hidden flex-col items-center gap-1 rounded-xl border border-white/15 bg-slate-950/80 p-1.5 backdrop-blur-md shadow-lg sm:flex">
+              <canvas
+                ref={minimapRef}
+                width={87}
+                height={87}
+                className="rounded-lg border border-white/10 [image-rendering:pixelated]"
+              />
+              {bossCompass && (
+                <div
+                  title={`Nearest Unclaimed Boss: ${bossCompass.name}`}
+                  className="flex items-center gap-1 text-[10px] font-bold text-amber-300"
+                >
+                  <span
+                    className="inline-block"
+                    style={{ transform: `rotate(${bossCompass.angleDeg}deg)` }}
+                  >
+                    ▲
+                  </span>
+                  <span className="max-w-[78px] truncate">
+                    {bossCompass.dist}m
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
