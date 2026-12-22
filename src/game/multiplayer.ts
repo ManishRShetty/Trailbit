@@ -66,6 +66,18 @@ export type BattleMove =
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
+export function isNativeAppPlatform(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as {
+    __TAURI_INTERNALS__?: unknown;
+    __TAURI__?: unknown;
+    Capacitor?: { isNativePlatform?: () => boolean };
+  };
+  if (w.__TAURI_INTERNALS__ || w.__TAURI__) return true;
+  if (w.Capacitor?.isNativePlatform?.()) return true;
+  return false;
+}
+
 export function getDefaultWsUrl(overrideUrl?: string): string {
   if (overrideUrl && overrideUrl.trim()) {
     return overrideUrl.trim();

@@ -16,6 +16,7 @@ import {
 interface GameLauncherProps {
   worlds: SaveState[];
   settings: GameSettings;
+  isNativeApp: boolean;
   onPlayWorld: (world: SaveState) => void;
   onCreateWorld: (name: string, numericSeed: string, mode: GameMode) => void;
   onDeleteWorld: (worldId: string) => void;
@@ -26,6 +27,7 @@ interface GameLauncherProps {
 export function GameLauncher({
   worlds,
   settings,
+  isNativeApp,
   onPlayWorld,
   onCreateWorld,
   onDeleteWorld,
@@ -298,7 +300,20 @@ export function GameLauncher({
         )}
 
         {/* Tab 2: Join Friend Multiplayer */}
-        {tab === 'multiplayer' && (
+        {tab === 'multiplayer' && !isNativeApp && (
+          <div className="rounded-2xl border border-amber-400/30 bg-slate-950/60 p-5 text-center">
+            <div className="text-sm font-bold text-amber-300">
+              Desktop &amp; Mobile App Exclusive
+            </div>
+            <p className="mt-1.5 text-xs text-slate-300">
+              Live Multiplayer, Global Chat, and Friend Squad Battles are available in the{' '}
+              <strong>Trailbit Desktop (.exe)</strong> and{' '}
+              <strong>Mobile (.apk)</strong> apps. The web version runs in Single-Player mode.
+            </p>
+          </div>
+        )}
+
+        {tab === 'multiplayer' && isNativeApp && (
           <form
             onSubmit={handleJoinMpSubmit}
             className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-slate-950/60 p-4"

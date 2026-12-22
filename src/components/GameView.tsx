@@ -20,6 +20,7 @@ import {
   BattleUnit,
   ChatMessage,
   ConnectionStatus,
+  isNativeAppPlatform,
   MultiplayerClient,
   RemotePlayer,
 } from '@/game/multiplayer';
@@ -146,6 +147,7 @@ export function GameView() {
   const [seed, setSeed] = useState('1048576');
   const [seedInput, setSeedInput] = useState('1048576');
   const [inLauncher, setInLauncher] = useState(true);
+  const [isNativeApp, setIsNativeApp] = useState(false);
   const [worlds, setWorlds] = useState<SaveState[]>([]);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [mode, setMode] = useState<GameMode>('explorer');
@@ -434,6 +436,8 @@ export function GameView() {
     mpClientRef.current = client;
 
     const rafId = requestAnimationFrame(() => {
+      const nativeApp = isNativeAppPlatform();
+      setIsNativeApp(nativeApp);
       settingsRef.current = loadedSettings;
       tilePxRef.current = loadedSettings.cameraTilePx;
       showLabelsRef.current = loadedSettings.showLabels;
@@ -441,7 +445,7 @@ export function GameView() {
       setShowLabels(loadedSettings.showLabels);
       setWorlds(loadedWorlds);
 
-      if (inviteRoom && inviteSeed) {
+      if (nativeApp && inviteRoom && inviteSeed) {
         const cleanSeed = sanitizeNumericSeed(inviteSeed);
         inLauncherRef.current = false;
         setInLauncher(false);
@@ -1459,15 +1463,17 @@ export function GameView() {
       w.id,
       w.worldName
     );
-    mpClientRef.current?.connect(
-      roomCodeRef.current,
-      w.seed,
-      playerNameRef.current,
-      w.playerX,
-      w.playerY,
-      playerRef.current.facing,
-      settingsRef.current.wsUrlOverride
-    );
+    if (isNativeAppPlatform()) {
+      mpClientRef.current?.connect(
+        roomCodeRef.current,
+        w.seed,
+        playerNameRef.current,
+        w.playerX,
+        w.playerY,
+        playerRef.current.facing,
+        settingsRef.current.wsUrlOverride
+      );
+    }
   };
 
   const handleLauncherCreateWorld = (
@@ -1498,15 +1504,17 @@ export function GameView() {
       id,
       name
     );
-    mpClientRef.current?.connect(
-      roomCodeRef.current,
-      numericSeed,
-      playerNameRef.current,
-      playerRef.current.x,
-      playerRef.current.y,
-      playerRef.current.facing,
-      settingsRef.current.wsUrlOverride
-    );
+    if (isNativeAppPlatform()) {
+      mpClientRef.current?.connect(
+        roomCodeRef.current,
+        numericSeed,
+        playerNameRef.current,
+        playerRef.current.x,
+        playerRef.current.y,
+        playerRef.current.facing,
+        settingsRef.current.wsUrlOverride
+      );
+    }
   };
 
   const handleLauncherJoinMultiplayer = (
@@ -1677,6 +1685,7 @@ export function GameView() {
           <GameLauncher
             worlds={worlds}
             settings={settings}
+            isNativeApp={isNativeApp}
             onPlayWorld={handleLauncherPlayWorld}
             onCreateWorld={handleLauncherCreateWorld}
             onDeleteWorld={(id) => setWorlds(deleteWorldState(id))}
@@ -2065,8 +2074,14 @@ export function GameView() {
                 </button>
               </form>
 
-              {/* Multiplayer, Profile & Squad Battles */}
-              <div className="mt-1 rounded-xl border border-white/10 bg-slate-800/50 p-3">
+              {/* Multiplayer, Profile & Squad Battles (Desktop/Mobile Apps Only) */}
+              {!isNativeApp ? (
+                <div className="mt-1 rounded-xl border border-amber-400/20 bg-slate-800/50 p-3 text-center text-[11px] text-slate-300">
+                  <span className="font-bold text-amber-300">Web Edition (Single-Player):</span>{' '}
+                  Multiplayer &amp; Squad Battles are available in the Desktop (.exe) and Mobile (.apk) apps.
+                </div>
+              ) : (
+                <div className="mt-1 rounded-xl border border-white/10 bg-slate-800/50 p-3">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold">
                   <span>
                     Profile {isRegistered ? '★ Verified' : '(Guest)'}
@@ -2196,6 +2211,7 @@ export function GameView() {
                   </div>
                 )}
               </div>
+              )}
               <button
                 type="button"
                 onClick={handleBackToLauncher}
@@ -2208,23 +2224,27 @@ export function GameView() {
         </div>
       )}
 
-      {/* Global & Room Chat */}
-      <ChatOverlay
-        status={mpStatus}
-        onlineCount={onlineCount}
-        messages={chatMessages}
-        onSend={(channel, text) => mpClientRef.current?.sendChat(channel, text)}
-      />
+      {/* Global & Room Chat (Desktop/Mobile Apps Only) */}
+      {isNativeApp && (
+        <ChatOverlay
+          status={mpStatus}
+          onlineCount={onlineCount}
+          messages={chatMessages}
+          onSend={(channel, text) => mpClientRef.current?.sendChat(channel, text)}
+        />
+      )}
 
       {/* Squad Battle Modal */}
-      <SquadBattleModal
-        battle={activeBattle}
-        myId={myMpId}
-        onMove={(battleId, move) =>
-          mpClientRef.current?.sendBattleMove(battleId, move)
-        }
-        onClose={() => setActiveBattle(null)}
-      />
+      {isNativeApp && (
+        <SquadBattleModal
+          battle={activeBattle}
+          myId={myMpId}
+          onMove={(battleId, move) =>
+            mpClientRef.current?.sendBattleMove(battleId, move)
+          }
+          onClose={() => setActiveBattle(null)}
+        />
+      )}
 
       {/* Discovery Log Modal */}
       <DiscoveryLogModal
