@@ -3,10 +3,15 @@
 import Image from 'next/image';
 import React, { useEffect, useState } from 'react';
 import {
+  formatBytes,
   generateNumericSeed,
+  getStorageBreakdown,
+  loadDlcPacks,
   sanitizeNumericSeed,
+  setDlcInstalled,
+  StorageBreakdown,
 } from '@/game/storage';
-import { GameMode, GameSettings, SaveState } from '@/game/types';
+import { DlcPack, GameMode, GameSettings, SaveState } from '@/game/types';
 import {
   APP_VERSION,
   checkForUpdates,
@@ -20,6 +25,7 @@ interface GameLauncherProps {
   onPlayWorld: (world: SaveState) => void;
   onCreateWorld: (name: string, numericSeed: string, mode: GameMode) => void;
   onDeleteWorld: (worldId: string) => void;
+  onClearAllWorlds: () => void;
   onJoinMultiplayer: (roomCode: string, numericSeed: string, name: string) => void;
   onUpdateSettings: (next: GameSettings) => void;
 }
@@ -31,6 +37,7 @@ export function GameLauncher({
   onPlayWorld,
   onCreateWorld,
   onDeleteWorld,
+  onClearAllWorlds,
   onJoinMultiplayer,
   onUpdateSettings,
 }: GameLauncherProps) {
@@ -45,6 +52,8 @@ export function GameLauncher({
 
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [storageInfo, setStorageInfo] = useState<StorageBreakdown | null>(null);
+  const [dlcPacks, setDlcPacks] = useState<DlcPack[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -55,6 +64,21 @@ export function GameLauncher({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (tab !== 'settings') return;
+    let active = true;
+    const rafId = requestAnimationFrame(() => {
+      setDlcPacks(loadDlcPacks());
+    });
+    getStorageBreakdown().then((res) => {
+      if (active) setStorageInfo(res);
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(rafId);
+    };
+  }, [tab, worlds.length]);
 
   const handleManualUpdateCheck = async () => {
     setCheckingUpdate(true);
@@ -456,6 +480,91 @@ export function GameLauncher({
                 placeholder="e.g. wss://trailbit-ws.onrender.com (blank = localhost:3001)"
                 className="rounded-xl bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 outline-none focus:ring-1 focus:ring-indigo-400"
               />
+            </div>
+
+            {/* Storage Used & DLC Manager */}
+            <div className="mt-2 border-t border-white/10 pt-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div className="font-bold text-white">Storage &amp; DLC Packs</div>
+                <span className="font-mono text-[11px] text-indigo-300">
+                  Used: {storageInfo ? formatBytes(storageInfo.totalBytes) : '...'}
+                  {storageInfo?.appQuotaBytes
+                    ? ` / ${formatBytes(storageInfo.appQuotaBytes)}`
+                    : ''}
+                </span>
+              </div>
+
+              {storageInfo && (
+                <div className="mb-2.5 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-slate-900/70 p-2.5 text-[11px]">
+                  <div>
+                    <div className="text-slate-400">Saved Worlds ({worlds.length})</div>
+                    <div className="font-mono font-bold text-white">
+                      {formatBytes(storageInfo.worldsBytes)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Settings</div>
+                    <div className="font-mono font-bold text-white">
+                      {formatBytes(storageInfo.settingsBytes)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">Installed DLCs</div>
+                    <div className="font-mono font-bold text-white">
+                      {formatBytes(storageInfo.dlcBytes)}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                {dlcPacks.map((dlc) => (
+                  <div
+                    key={dlc.id}
+                    className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2"
+                  >
+                    <div>
+                      <div className="font-bold text-white">
+                        {dlc.name}{' '}
+                        <span className="font-mono text-[10px] text-slate-400">
+                          ({formatBytes(dlc.sizeBytes)})
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {dlc.description}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = setDlcInstalled(dlc.id, !dlc.installed);
+                        setDlcPacks(next);
+                        getStorageBreakdown().then(setStorageInfo);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                        dlc.installed
+                          ? 'bg-rose-950 text-rose-300 hover:bg-rose-900'
+                          : 'bg-emerald-700 text-white hover:bg-emerald-600'
+                      }`}
+                    >
+                      {dlc.installed ? 'Remove' : 'Install'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {worlds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearAllWorlds();
+                    getStorageBreakdown().then(setStorageInfo);
+                  }}
+                  className="mt-2.5 w-full rounded-xl border border-rose-500/30 bg-rose-950/60 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-900/70"
+                >
+                  Clear All Saved Worlds ({worlds.length})
+                </button>
+              )}
             </div>
           </div>
         )}

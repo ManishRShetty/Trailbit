@@ -1,8 +1,9 @@
-import { GameSettings, SaveState } from './types';
+import { DlcPack, GameSettings, SaveState } from './types';
 
 const LEGACY_STORAGE_KEY = 'trailbit_save_v1';
 const WORLDS_STORAGE_KEY = 'trailbit_worlds_v1';
 const SETTINGS_STORAGE_KEY = 'trailbit_settings_v1';
+const DLC_STORAGE_KEY = 'trailbit_dlcs_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   cameraTilePx: 48,
@@ -159,4 +160,114 @@ export function saveSettings(settings: GameSettings): void {
   } catch {
     // Ignore
   }
+}
+
+export function clearAllWorlds(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(WORLDS_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+const DEFAULT_DLC_PACKS: Omit<DlcPack, 'installed'>[] = [
+  {
+    id: 'core-16bit-pack',
+    name: 'Core 16-Bit Textures',
+    description: 'Built-in terrain, trees, player, tiger, and wooden UI sprites.',
+    sizeBytes: 245760, // ~240 KB
+  },
+];
+
+export function loadDlcPacks(): DlcPack[] {
+  if (typeof window === 'undefined') {
+    return DEFAULT_DLC_PACKS.map((p) => ({ ...p, installed: true }));
+  }
+  try {
+    const raw = window.localStorage.getItem(DLC_STORAGE_KEY);
+    const installedIds: string[] = raw ? JSON.parse(raw) : ['core-16bit-pack'];
+    return DEFAULT_DLC_PACKS.map((p) => ({
+      ...p,
+      installed: installedIds.includes(p.id),
+    }));
+  } catch {
+    return DEFAULT_DLC_PACKS.map((p) => ({ ...p, installed: true }));
+  }
+}
+
+export function setDlcInstalled(dlcId: string, installed: boolean): DlcPack[] {
+  const current = loadDlcPacks();
+  const nextIds = current
+    .filter((p) => (p.id === dlcId ? installed : p.installed))
+    .map((p) => p.id);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(DLC_STORAGE_KEY, JSON.stringify(nextIds));
+    } catch {
+      // Ignore
+    }
+  }
+  return loadDlcPacks();
+}
+
+export interface StorageBreakdown {
+  worldsBytes: number;
+  settingsBytes: number;
+  dlcBytes: number;
+  totalBytes: number;
+  appQuotaBytes: number | null;
+  appUsageBytes: number | null;
+}
+
+function byteSize(str: string | null): number {
+  if (!str) return 0;
+  return new Blob([str]).size;
+}
+
+export async function getStorageBreakdown(): Promise<StorageBreakdown> {
+  if (typeof window === 'undefined') {
+    return {
+      worldsBytes: 0,
+      settingsBytes: 0,
+      dlcBytes: 0,
+      totalBytes: 0,
+      appQuotaBytes: null,
+      appUsageBytes: null,
+    };
+  }
+  const worldsBytes = byteSize(window.localStorage.getItem(WORLDS_STORAGE_KEY));
+  const settingsBytes = byteSize(window.localStorage.getItem(SETTINGS_STORAGE_KEY));
+  const dlcs = loadDlcPacks();
+  const dlcBytes = dlcs
+    .filter((d) => d.installed)
+    .reduce((sum, d) => sum + d.sizeBytes, 0);
+
+  let appQuotaBytes: number | null = null;
+  let appUsageBytes: number | null = null;
+  try {
+    if (navigator.storage?.estimate) {
+      const est = await navigator.storage.estimate();
+      appQuotaBytes = typeof est.quota === 'number' ? est.quota : null;
+      appUsageBytes = typeof est.usage === 'number' ? est.usage : null;
+    }
+  } catch {
+    // Ignore unsupported storage API
+  }
+
+  return {
+    worldsBytes,
+    settingsBytes,
+    dlcBytes,
+    totalBytes: worldsBytes + settingsBytes + dlcBytes,
+    appQuotaBytes,
+    appUsageBytes,
+  };
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }

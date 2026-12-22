@@ -34,6 +34,7 @@ import {
   drawToolSwing,
 } from '@/game/sprites';
 import {
+  clearAllWorlds,
   DEFAULT_SETTINGS,
   deleteWorldState,
   generateNumericSeed,
@@ -1689,6 +1690,10 @@ export function GameView() {
             onPlayWorld={handleLauncherPlayWorld}
             onCreateWorld={handleLauncherCreateWorld}
             onDeleteWorld={(id) => setWorlds(deleteWorldState(id))}
+            onClearAllWorlds={() => {
+              clearAllWorlds();
+              setWorlds([]);
+            }}
             onJoinMultiplayer={handleLauncherJoinMultiplayer}
             onUpdateSettings={(next) => {
               settingsRef.current = next;

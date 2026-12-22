@@ -151,6 +151,14 @@ export interface TamedCompanionSave {
   y: number;
 }
 
+export interface DlcPack {
+  id: string;
+  name: string;
+  description: string;
+  sizeBytes: number;
+  installed: boolean;
+}
+
 export interface GameSettings {
   cameraTilePx: 40 | 48 | 56;
   showLabels: boolean;
