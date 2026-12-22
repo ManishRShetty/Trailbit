@@ -66,7 +66,10 @@ export type BattleMove =
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
-export function getDefaultWsUrl(): string {
+export function getDefaultWsUrl(overrideUrl?: string): string {
+  if (overrideUrl && overrideUrl.trim()) {
+    return overrideUrl.trim();
+  }
   if (process.env.NEXT_PUBLIC_WS_URL) {
     return process.env.NEXT_PUBLIC_WS_URL;
   }
@@ -105,13 +108,14 @@ export class MultiplayerClient {
     name: string,
     x: number,
     y: number,
-    facing: 'up' | 'down' | 'left' | 'right'
+    facing: 'up' | 'down' | 'left' | 'right',
+    wsUrlOverride?: string
   ): void {
     this.disconnect();
     this.callbacks.onStatus('connecting');
 
     try {
-      const ws = new WebSocket(getDefaultWsUrl());
+      const ws = new WebSocket(getDefaultWsUrl(wsUrlOverride));
       this.ws = ws;
 
       ws.onopen = () => {

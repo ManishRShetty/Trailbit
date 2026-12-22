@@ -151,8 +151,17 @@ export interface TamedCompanionSave {
   y: number;
 }
 
+export interface GameSettings {
+  cameraTilePx: 40 | 48 | 56;
+  showLabels: boolean;
+  defaultMode: GameMode;
+  wsUrlOverride: string;
+}
+
 export interface SaveState {
-  seed: string;
+  id: string;
+  worldName: string;
+  seed: string; // numeric seed string e.g. "4829103"
   mode: GameMode;
   playerX: number;
   playerY: number;
@@ -168,4 +177,5 @@ export interface SaveState {
   collectedKeys: KeyId[];
   hunterDefeated: boolean;
   discoveries: Record<string, DiscoveryEntry>;
+  lastPlayedAt: number;
 }
