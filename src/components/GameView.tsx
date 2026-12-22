@@ -32,14 +32,25 @@ import {
   drawTileTransitions,
   drawToolSwing,
 } from '@/game/sprites';
-import { loadSaveState, saveGameState } from '@/game/storage';
+import {
+  DEFAULT_SETTINGS,
+  deleteWorldState,
+  generateNumericSeed,
+  loadAllWorlds,
+  loadSettings,
+  sanitizeNumericSeed,
+  saveSettings,
+  saveWorldState,
+} from '@/game/storage';
 import {
   BiomeId,
   CritterId,
   DiscoveryEntry,
   GameMode,
+  GameSettings,
   KeyId,
   PropId,
+  SaveState,
   TamedCompanionSave,
   ToolId,
   WorldEntity,
@@ -52,10 +63,11 @@ import {
 } from '@/game/worldGen';
 import { ChatOverlay } from './ChatOverlay';
 import { DiscoveryLogModal } from './DiscoveryLogModal';
+import { GameLauncher } from './GameLauncher';
 import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 
-const TILE_PX = 48;
+const DEFAULT_TILE_PX = 48;
 const PLAYER_SPEED = 5.2; // tiles per second
 const SPRINT_MULT = 1.65;
 const SWIM_SHALLOW_MULT = 0.42;
@@ -73,15 +85,6 @@ const AXE_PROPS = new Set<PropId>([
 ]);
 const PICKAXE_PROPS = new Set<PropId>(['rock']);
 
-const RANDOM_SEEDS = [
-  'cozy-meadow',
-  'amber-woods',
-  'frost-lantern',
-  'sunlit-shore',
-  'whisper-vale',
-  'starlight-oasis',
-];
-
 interface InteractableTarget {
   type: 'structure' | 'critter';
   tile?: WorldTile;
@@ -92,6 +95,11 @@ interface InteractableTarget {
 export function GameView() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const worldRef = useRef<InfiniteWorldGenerator | null>(null);
+  const worldIdRef = useRef('world-1');
+  const worldNameRef = useRef('Cozy World');
+  const tilePxRef = useRef(DEFAULT_TILE_PX);
+  const settingsRef = useRef<GameSettings>(DEFAULT_SETTINGS);
+  const inLauncherRef = useRef(true);
   const playerRef = useRef<{
     x: number;
     y: number;
@@ -135,8 +143,11 @@ export function GameView() {
   const nearbyTargetRef = useRef<InteractableTarget | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [seed, setSeed] = useState('cozy-meadow');
-  const [seedInput, setSeedInput] = useState('cozy-meadow');
+  const [seed, setSeed] = useState('1048576');
+  const [seedInput, setSeedInput] = useState('1048576');
+  const [inLauncher, setInLauncher] = useState(true);
+  const [worlds, setWorlds] = useState<SaveState[]>([]);
+  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [mode, setMode] = useState<GameMode>('explorer');
   const [activeTool, setActiveTool] = useState<ToolId>('knife');
   const [unlockedTools, setUnlockedTools] = useState<ToolId[]>(['knife']);
@@ -246,10 +257,17 @@ export function GameView() {
       savedChoppedTree?: boolean,
       savedHuntedSheep?: boolean,
       savedHasBed?: boolean,
-      savedRespawn?: { x: number; y: number } | null
+      savedRespawn?: { x: number; y: number } | null,
+      worldId?: string,
+      worldName?: string
     ) => {
-      const gen = new InfiniteWorldGenerator(nextSeed);
+      const numericSeed = sanitizeNumericSeed(nextSeed);
+      const gen = new InfiniteWorldGenerator(numericSeed);
       worldRef.current = gen;
+      const wId = worldId ?? worldIdRef.current;
+      const wName = worldName ?? `World #${numericSeed}`;
+      worldIdRef.current = wId;
+      worldNameRef.current = wName;
       const spawn = customPos ?? gen.findSafeSpawn();
       const nextMode = savedMode ?? modeRef.current;
       const nextHp = savedHp ?? 100;
@@ -335,7 +353,9 @@ export function GameView() {
         description: bInfo.description,
       });
 
-      saveGameState({
+      saveWorldState({
+        id: worldIdRef.current,
+        worldName: worldNameRef.current,
         seed: gen.seedStr,
         mode: nextMode,
         playerX: spawn.x,
@@ -352,17 +372,20 @@ export function GameView() {
         collectedKeys: collectedKeysRef.current,
         hunterDefeated: hunterDefeatedRef.current,
         discoveries: discoveriesRef.current,
+        lastPlayedAt: Date.now(),
       });
+      setWorlds(loadAllWorlds());
     },
     [recordDiscovery]
   );
 
-  // Load saved world (or ?room=&seed= invite link) & connect multiplayer on mount
+  // Load settings, saved worlds, and handle ?room=&seed= invite links on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteRoom = params.get('room')?.trim();
     const inviteSeed = params.get('seed')?.trim();
-    const saved = loadSaveState();
+    const loadedSettings = loadSettings();
+    const loadedWorlds = loadAllWorlds();
 
     const client = new MultiplayerClient({
       onStatus: (s) => setMpStatus(s),
@@ -411,44 +434,31 @@ export function GameView() {
     mpClientRef.current = client;
 
     const rafId = requestAnimationFrame(() => {
-      const targetRoom = inviteRoom || 'public';
-      roomCodeRef.current = targetRoom;
-      setRoomCode(targetRoom);
-      setRoomInput(targetRoom);
+      settingsRef.current = loadedSettings;
+      tilePxRef.current = loadedSettings.cameraTilePx;
+      showLabelsRef.current = loadedSettings.showLabels;
+      setSettings(loadedSettings);
+      setShowLabels(loadedSettings.showLabels);
+      setWorlds(loadedWorlds);
 
-      if (inviteSeed) {
-        initWorld(inviteSeed);
-      } else if (saved) {
-        initWorld(
-          saved.seed,
-          { x: saved.playerX, y: saved.playerY },
-          saved.discoveries,
-          saved.mode,
-          saved.playerHp,
-          saved.meatCount,
-          saved.tamedCompanions,
-          saved.reserveCompanions,
-          saved.collectedKeys,
-          saved.hunterDefeated,
-          saved.unlockedTools,
-          saved.hasChoppedTree,
-          saved.hasHuntedSheep,
-          saved.hasBed,
-          saved.respawnPoint
+      if (inviteRoom && inviteSeed) {
+        const cleanSeed = sanitizeNumericSeed(inviteSeed);
+        inLauncherRef.current = false;
+        setInLauncher(false);
+        roomCodeRef.current = inviteRoom;
+        setRoomCode(inviteRoom);
+        setRoomInput(inviteRoom);
+        initWorld(cleanSeed, undefined, undefined, loadedSettings.defaultMode);
+        client.connect(
+          inviteRoom,
+          cleanSeed,
+          playerNameRef.current,
+          playerRef.current.x,
+          playerRef.current.y,
+          playerRef.current.facing,
+          loadedSettings.wsUrlOverride
         );
-      } else {
-        initWorld('cozy-meadow');
       }
-
-      const activeSeed = inviteSeed || saved?.seed || 'cozy-meadow';
-      client.connect(
-        targetRoom,
-        activeSeed,
-        playerNameRef.current,
-        playerRef.current.x,
-        playerRef.current.y,
-        playerRef.current.facing
-      );
     });
 
     return () => {
@@ -788,8 +798,9 @@ export function GameView() {
   }, [recordDiscovery, showToast]);
 
   useEffect(() => {
-    pausedRef.current = menuOpen || logOpen || Boolean(activeBattle);
-  }, [menuOpen, logOpen, activeBattle]);
+    pausedRef.current = inLauncher || menuOpen || logOpen || Boolean(activeBattle);
+    inLauncherRef.current = inLauncher;
+  }, [inLauncher, menuOpen, logOpen, activeBattle]);
 
   // Keyboard listeners
   useEffect(() => {
@@ -842,11 +853,13 @@ export function GameView() {
     };
   }, [handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
 
-  // Auto-save periodically
+  // Auto-save periodically while playing
   useEffect(() => {
     const interval = setInterval(() => {
-      if (!worldRef.current) return;
-      saveGameState({
+      if (!worldRef.current || inLauncherRef.current) return;
+      saveWorldState({
+        id: worldIdRef.current,
+        worldName: worldNameRef.current,
         seed: worldRef.current.seedStr,
         mode: modeRef.current,
         playerX: playerRef.current.x,
@@ -863,6 +876,7 @@ export function GameView() {
         collectedKeys: collectedKeysRef.current,
         hunterDefeated: hunterDefeatedRef.current,
         discoveries: discoveriesRef.current,
+        lastPlayedAt: Date.now(),
       });
     }, 3000);
     return () => clearInterval(interval);
@@ -1004,15 +1018,16 @@ export function GameView() {
         }
 
         // 2. Determine visible chunks & update ecosystem
+        const tilePx = tilePxRef.current;
         const viewW = canvas.width / dpr;
         const viewH = canvas.height / dpr;
-        const camX = Math.round(playerRef.current.x * TILE_PX - viewW / 2);
-        const camY = Math.round(playerRef.current.y * TILE_PX - viewH / 2);
+        const camX = Math.round(playerRef.current.x * tilePx - viewW / 2);
+        const camY = Math.round(playerRef.current.y * tilePx - viewH / 2);
 
-        const minTileX = Math.floor(camX / TILE_PX) - 1;
-        const maxTileX = Math.ceil((camX + viewW) / TILE_PX) + 1;
-        const minTileY = Math.floor(camY / TILE_PX) - 1;
-        const maxTileY = Math.ceil((camY + viewH) / TILE_PX) + 2;
+        const minTileX = Math.floor(camX / tilePx) - 1;
+        const maxTileX = Math.ceil((camX + viewW) / tilePx) + 1;
+        const minTileY = Math.floor(camY / tilePx) - 1;
+        const maxTileY = Math.ceil((camY + viewH) / tilePx) + 2;
 
         const minCx = Math.floor(minTileX / CHUNK_SIZE);
         const maxCx = Math.floor(maxTileX / CHUNK_SIZE);
@@ -1097,12 +1112,12 @@ export function GameView() {
                 ) {
                   continue;
                 }
-                const sx = Math.floor(tile.x * TILE_PX - camX);
-                const sy = Math.floor(tile.y * TILE_PX - camY);
+                const sx = Math.floor(tile.x * tilePx - camX);
+                const sy = Math.floor(tile.y * tilePx - camY);
 
                 // +1px overlap eliminates sub-pixel seams on 125%/150% DPR displays
-                drawSprite(ctx, tile.tile, sx, sy, TILE_PX + 1, false);
-                drawTileTransitions(ctx, tile.tile, sx, sy, TILE_PX, {
+                drawSprite(ctx, tile.tile, sx, sy, tilePx + 1, false);
+                drawTileTransitions(ctx, tile.tile, sx, sy, tilePx, {
                   up: gen.getTile(tile.x, tile.y - 1).tile,
                   down: gen.getTile(tile.x, tile.y + 1).tile,
                   left: gen.getTile(tile.x - 1, tile.y).tile,
@@ -1118,7 +1133,7 @@ export function GameView() {
                       propKey,
                       sx,
                       sy,
-                      TILE_PX,
+                      tilePx,
                       showLabelsRef.current
                     );
                   } else {
@@ -1130,7 +1145,7 @@ export function GameView() {
                           propKey,
                           sx,
                           sy,
-                          TILE_PX,
+                          tilePx,
                           showLabelsRef.current
                         ),
                     });
@@ -1146,7 +1161,7 @@ export function GameView() {
                         structKey,
                         sx,
                         sy,
-                        TILE_PX,
+                        tilePx,
                         showLabelsRef.current
                       ),
                   });
@@ -1157,15 +1172,15 @@ export function GameView() {
 
           // Draw custom Bed respawn marker if set
           if (respawnPointRef.current) {
-            const bx = Math.floor((respawnPointRef.current.x - 0.5) * TILE_PX - camX);
-            const by = Math.floor((respawnPointRef.current.y - 0.5) * TILE_PX - camY);
+            const bx = Math.floor((respawnPointRef.current.x - 0.5) * tilePx - camX);
+            const by = Math.floor((respawnPointRef.current.y - 0.5) * tilePx - camY);
             ctx.save();
             ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
-            ctx.fillRect(bx + 6, by + 6, TILE_PX - 12, TILE_PX - 12);
-            ctx.font = `${Math.floor(TILE_PX * 0.52)}px sans-serif`;
+            ctx.fillRect(bx + 6, by + 6, tilePx - 12, tilePx - 12);
+            ctx.font = `${Math.floor(tilePx * 0.52)}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText('🛏️', bx + TILE_PX / 2, by + TILE_PX / 2);
+            ctx.fillText('🛏️', bx + tilePx / 2, by + tilePx / 2);
             ctx.restore();
           }
 
@@ -1173,8 +1188,8 @@ export function GameView() {
           const timeSec = now / 1000;
           for (const ent of visibleEntities) {
             if (!ent.alive) continue;
-            const sx = Math.floor((ent.x - 0.5) * TILE_PX - camX);
-            const sy = Math.floor((ent.y - 0.5) * TILE_PX - camY);
+            const sx = Math.floor((ent.x - 0.5) * tilePx - camX);
+            const sy = Math.floor((ent.y - 0.5) * tilePx - camY);
             const entTile = gen.getTile(Math.floor(ent.x), Math.floor(ent.y));
             const entInWater =
               entTile.tile === 'water' || entTile.tile === 'deep_water';
@@ -1186,37 +1201,37 @@ export function GameView() {
               sortY: ent.y,
               draw: () => {
                 if (entInWater && !canFly) {
-                  drawSwimRipple(ctx, sx, sy, TILE_PX, timeSec);
+                  drawSwimRipple(ctx, sx, sy, tilePx, timeSec);
                 }
                 drawEntitySprite(
                   ctx,
                   ent,
                   sx,
                   sy,
-                  TILE_PX,
+                  tilePx,
                   timeSec,
                   showLabelsRef.current
                 );
-                drawAnimalOverlays(ctx, sx, sy, TILE_PX, ent);
+                drawAnimalOverlays(ctx, sx, sy, tilePx, ent);
               },
             });
           }
 
           // Collect remote players for Y-sorting
           for (const rp of remotePlayersRef.current.values()) {
-            const rx = Math.floor((rp.x - 0.5) * TILE_PX - camX);
-            const ry = Math.floor((rp.y - 0.5) * TILE_PX - camY);
+            const rx = Math.floor((rp.x - 0.5) * tilePx - camX);
+            const ry = Math.floor((rp.y - 0.5) * tilePx - camY);
             renderables.push({
               sortY: rp.y,
               draw: () => {
                 if (rp.swimming) {
-                  drawSwimRipple(ctx, rx, ry, TILE_PX, timeSec);
+                  drawSwimRipple(ctx, rx, ry, tilePx, timeSec);
                 }
                 drawPlayerSprite(
                   ctx,
                   rx,
                   ry,
-                  TILE_PX,
+                  tilePx,
                   {
                     facing: rp.facing,
                     moving: rp.moving,
@@ -1233,28 +1248,28 @@ export function GameView() {
                 ctx.textBaseline = 'bottom';
                 const tw = ctx.measureText(rp.name).width + 8;
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-                ctx.fillRect(rx + TILE_PX / 2 - tw / 2, ry - 14, tw, 12);
+                ctx.fillRect(rx + tilePx / 2 - tw / 2, ry - 14, tw, 12);
                 ctx.fillStyle = '#93c5fd';
-                ctx.fillText(rp.name, rx + TILE_PX / 2, ry - 3);
+                ctx.fillText(rp.name, rx + tilePx / 2, ry - 3);
                 ctx.restore();
               },
             });
           }
 
           // Collect player for Y-sorting
-          const px = Math.floor((playerRef.current.x - 0.5) * TILE_PX - camX);
-          const py = Math.floor((playerRef.current.y - 0.5) * TILE_PX - camY);
+          const px = Math.floor((playerRef.current.x - 0.5) * tilePx - camX);
+          const py = Math.floor((playerRef.current.y - 0.5) * tilePx - camY);
           renderables.push({
             sortY: playerRef.current.y,
             draw: () => {
               if (playerInWater) {
-                drawSwimRipple(ctx, px, py, TILE_PX, timeSec);
+                drawSwimRipple(ctx, px, py, tilePx, timeSec);
               }
               drawPlayerSprite(
                 ctx,
                 px,
                 py,
-                TILE_PX,
+                tilePx,
                 {
                   facing: playerRef.current.facing,
                   moving: isMoving,
@@ -1275,7 +1290,7 @@ export function GameView() {
                   ctx,
                   px,
                   py,
-                  TILE_PX,
+                  tilePx,
                   playerRef.current.facing,
                   1 - slashAnimRef.current.timer / 0.18,
                   swingColor
@@ -1410,17 +1425,162 @@ export function GameView() {
 
   const handleSeedSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    initWorld(seedInput);
-    showToast(`Generated world for seed "${seedInput.trim() || 'cozy-meadow'}"`);
+    const numericSeed = sanitizeNumericSeed(seedInput);
+    initWorld(numericSeed);
+    showToast(`Generated world for seed #${numericSeed}`);
   };
 
   const handleRandomSeed = () => {
-    const pick =
-      RANDOM_SEEDS[Math.floor(Math.random() * RANDOM_SEEDS.length)] +
-      '-' +
-      Math.floor(100 + Math.random() * 900);
+    const pick = generateNumericSeed();
     initWorld(pick);
-    showToast(`New world seed: "${pick}"`);
+    showToast(`New world seed: #${pick}`);
+  };
+
+  const handleLauncherPlayWorld = (w: SaveState) => {
+    inLauncherRef.current = false;
+    setInLauncher(false);
+    setMenuOpen(false);
+    initWorld(
+      w.seed,
+      { x: w.playerX, y: w.playerY },
+      w.discoveries,
+      w.mode,
+      w.playerHp,
+      w.meatCount,
+      w.tamedCompanions,
+      w.reserveCompanions,
+      w.collectedKeys,
+      w.hunterDefeated,
+      w.unlockedTools,
+      w.hasChoppedTree,
+      w.hasHuntedSheep,
+      w.hasBed,
+      w.respawnPoint,
+      w.id,
+      w.worldName
+    );
+    mpClientRef.current?.connect(
+      roomCodeRef.current,
+      w.seed,
+      playerNameRef.current,
+      w.playerX,
+      w.playerY,
+      playerRef.current.facing,
+      settingsRef.current.wsUrlOverride
+    );
+  };
+
+  const handleLauncherCreateWorld = (
+    name: string,
+    numericSeed: string,
+    chosenMode: GameMode
+  ) => {
+    const id = `world-${Date.now()}`;
+    inLauncherRef.current = false;
+    setInLauncher(false);
+    setMenuOpen(false);
+    initWorld(
+      numericSeed,
+      undefined,
+      {},
+      chosenMode,
+      100,
+      0,
+      [],
+      [],
+      [],
+      false,
+      ['knife'],
+      false,
+      false,
+      false,
+      null,
+      id,
+      name
+    );
+    mpClientRef.current?.connect(
+      roomCodeRef.current,
+      numericSeed,
+      playerNameRef.current,
+      playerRef.current.x,
+      playerRef.current.y,
+      playerRef.current.facing,
+      settingsRef.current.wsUrlOverride
+    );
+  };
+
+  const handleLauncherJoinMultiplayer = (
+    room: string,
+    numericSeed: string,
+    username: string
+  ) => {
+    const id = `world-${Date.now()}`;
+    inLauncherRef.current = false;
+    setInLauncher(false);
+    setMenuOpen(false);
+    roomCodeRef.current = room;
+    playerNameRef.current = username;
+    setRoomCode(room);
+    setRoomInput(room);
+    setPlayerName(username);
+    initWorld(
+      numericSeed,
+      undefined,
+      {},
+      settingsRef.current.defaultMode,
+      100,
+      0,
+      [],
+      [],
+      [],
+      false,
+      ['knife'],
+      false,
+      false,
+      false,
+      null,
+      id,
+      `MP: ${room}`
+    );
+    mpClientRef.current?.connect(
+      room,
+      numericSeed,
+      username,
+      playerRef.current.x,
+      playerRef.current.y,
+      playerRef.current.facing,
+      settingsRef.current.wsUrlOverride
+    );
+  };
+
+  const handleBackToLauncher = () => {
+    if (worldRef.current) {
+      saveWorldState({
+        id: worldIdRef.current,
+        worldName: worldNameRef.current,
+        seed: worldRef.current.seedStr,
+        mode: modeRef.current,
+        playerX: playerRef.current.x,
+        playerY: playerRef.current.y,
+        playerHp: playerRef.current.hp,
+        meatCount: meatRef.current,
+        unlockedTools: unlockedToolsRef.current,
+        hasChoppedTree: hasChoppedTreeRef.current,
+        hasHuntedSheep: hasHuntedSheepRef.current,
+        hasBed: hasBedRef.current,
+        respawnPoint: respawnPointRef.current,
+        tamedCompanions: serializeTamed(),
+        reserveCompanions: reserveCompanionsRef.current,
+        collectedKeys: collectedKeysRef.current,
+        hunterDefeated: hunterDefeatedRef.current,
+        discoveries: discoveriesRef.current,
+        lastPlayedAt: Date.now(),
+      });
+    }
+    setWorlds(loadAllWorlds());
+    setMenuOpen(false);
+    inLauncherRef.current = true;
+    setInLauncher(true);
   };
 
   const handleToggleLabels = () => {
@@ -1511,6 +1671,27 @@ export function GameView() {
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
       {/* Fullscreen Pixel Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full" />
+
+      {inLauncher && (
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+          <GameLauncher
+            worlds={worlds}
+            settings={settings}
+            onPlayWorld={handleLauncherPlayWorld}
+            onCreateWorld={handleLauncherCreateWorld}
+            onDeleteWorld={(id) => setWorlds(deleteWorldState(id))}
+            onJoinMultiplayer={handleLauncherJoinMultiplayer}
+            onUpdateSettings={(next) => {
+              settingsRef.current = next;
+              tilePxRef.current = next.cameraTilePx;
+              showLabelsRef.current = next.showLabels;
+              setSettings(next);
+              setShowLabels(next.showLabels);
+              saveSettings(next);
+            }}
+          />
+        </div>
+      )}
 
       {/* Top HUD */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
@@ -1718,6 +1899,13 @@ export function GameView() {
                 Achievement Unlocked: {achievement.title}
               </div>
               <div className="text-xs text-slate-200">{achievement.subtitle}</div>
+              <button
+                type="button"
+                onClick={handleBackToLauncher}
+                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                Save &amp; Back to Launcher
+              </button>
             </div>
           </div>
         </div>
@@ -1849,11 +2037,14 @@ export function GameView() {
               >
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={seedInput}
-                  onChange={(e) => setSeedInput(e.target.value)}
-                  placeholder="World seed..."
-                  aria-label="World seed"
-                  className="flex-1 rounded-xl bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                  onChange={(e) =>
+                    setSeedInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))
+                  }
+                  placeholder="Numeric seed..."
+                  aria-label="Numeric world seed"
+                  className="flex-1 rounded-xl bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
                 />
                 <button
                   type="submit"
@@ -2005,6 +2196,13 @@ export function GameView() {
                   </div>
                 )}
               </div>
+              <button
+                type="button"
+                onClick={handleBackToLauncher}
+                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                Save &amp; Back to Launcher
+              </button>
             </div>
           </div>
         </div>
