@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trailbit</string>
+    <string name="title_activity_main">Trailbit</string>
+    <string name="package_name">com.trailbit.game</string>
+    <string name="custom_url_scheme">com.trailbit.game</string>
+</resources>
