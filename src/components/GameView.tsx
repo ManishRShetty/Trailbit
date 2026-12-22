@@ -14,6 +14,7 @@ import {
 } from '@/game/biomes';
 import { updateEcosystem } from '@/game/ecology';
 import { pickLoreForTile } from '@/game/lore';
+import { sfx } from '@/game/sound';
 import {
   BattleInvite,
   BattleState,
@@ -137,6 +138,7 @@ export function GameView() {
   });
   const discoveriesRef = useRef<Record<string, DiscoveryEntry>>({});
   const showLabelsRef = useRef(true);
+  const prevInWaterRef = useRef(false);
   const pausedRef = useRef(false);
   const mpClientRef = useRef<MultiplayerClient | null>(null);
   const remotePlayersRef = useRef<Map<string, RemotePlayer>>(new Map());
@@ -196,6 +198,7 @@ export function GameView() {
   }, []);
 
   const showAchievement = useCallback((title: string, subtitle: string) => {
+    sfx.playAchievement();
     setAchievement({ title, subtitle });
     if (achievementTimerRef.current) clearTimeout(achievementTimerRef.current);
     achievementTimerRef.current = setTimeout(() => {
@@ -442,6 +445,7 @@ export function GameView() {
       settingsRef.current = loadedSettings;
       tilePxRef.current = loadedSettings.cameraTilePx;
       showLabelsRef.current = loadedSettings.showLabels;
+      sfx.enabled = loadedSettings.soundEnabled;
       setSettings(loadedSettings);
       setShowLabels(loadedSettings.showLabels);
       setWorlds(loadedWorlds);
@@ -517,6 +521,7 @@ export function GameView() {
 
     const tool = activeToolRef.current;
     slashAnimRef.current = { active: true, timer: 0.18, tool };
+    sfx.playSwing(tool);
 
     const tx = Math.floor(playerRef.current.x);
     const ty = Math.floor(playerRef.current.y);
@@ -551,6 +556,7 @@ export function GameView() {
       }
 
       if (closest) {
+        sfx.playHit();
         const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
         closest.hp = Math.max(0, closest.hp - knifeDmg);
         if (closest.hp <= 0) {
@@ -567,6 +573,7 @@ export function GameView() {
               return;
             }
             if (bDef.keyId && !collectedKeysRef.current.includes(bDef.keyId)) {
+              sfx.playAchievement();
               collectedKeysRef.current = [...collectedKeysRef.current, bDef.keyId];
               setCollectedKeys(collectedKeysRef.current);
               const allDone =
@@ -626,6 +633,7 @@ export function GameView() {
           }
           tryAwardBed();
         } else {
+          sfx.playFeed();
           showToast(`Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP)`);
         }
         return;
@@ -663,6 +671,9 @@ export function GameView() {
     const hitsRequired = hasRightTool ? 1 : 3;
     const tileKey = `${bestTile.x},${bestTile.y}`;
     const hits = (propHitsRef.current.get(tileKey) ?? 0) + 1;
+
+    if (isRockProp) sfx.playMine();
+    else sfx.playChop();
 
     if (hits < hitsRequired) {
       propHitsRef.current.set(tileKey, hits);
@@ -748,6 +759,7 @@ export function GameView() {
         ent.friendship = Math.min(100, ent.friendship + gain);
 
         if (ent.friendship >= 100) {
+          sfx.playTame();
           ent.tamed = true;
           ent.friendship = 100;
           ent.state = 'follow_player';
@@ -779,6 +791,7 @@ export function GameView() {
             );
           }
         } else {
+          sfx.playFeed();
           showToast(
             `Fed ${ent.name}! Friendship: ${Math.round(ent.friendship)}/100 (keep feeding before it fades!)`
           );
@@ -981,6 +994,10 @@ export function GameView() {
         );
         const playerInWater =
           underPlayer.tile === 'water' || underPlayer.tile === 'deep_water';
+        if (playerInWater && !prevInWaterRef.current) {
+          sfx.playSplash();
+        }
+        prevInWaterRef.current = playerInWater;
 
         const isMoving = dx !== 0 || dy !== 0;
         if (isMoving) {
@@ -1070,6 +1087,7 @@ export function GameView() {
           playerY: playerRef.current.y,
           onPlayerDamaged: (amount, attackerName) => {
             if (modeRef.current !== 'survival') return;
+            sfx.playHurt();
             playerRef.current.hp = Math.max(0, playerRef.current.hp - amount);
             if (playerRef.current.hp <= 0) {
               const spawn = respawnPointRef.current ?? gen.findSafeSpawn();
@@ -1699,6 +1717,7 @@ export function GameView() {
               settingsRef.current = next;
               tilePxRef.current = next.cameraTilePx;
               showLabelsRef.current = next.showLabels;
+              sfx.enabled = next.soundEnabled;
               setSettings(next);
               setShowLabels(next.showLabels);
               saveSettings(next);
@@ -2033,6 +2052,20 @@ export function GameView() {
                 <span>Squad: {tamedCount}/{MAX_SQUAD}</span>
                 <span>Meat: {meatCount}</span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = { ...settings, soundEnabled: !settings.soundEnabled };
+                  settingsRef.current = next;
+                  sfx.enabled = next.soundEnabled;
+                  setSettings(next);
+                  saveSettings(next);
+                }}
+                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                Sound Effects: {settings.soundEnabled ? 'On' : 'Off'}
+              </button>
 
               <button
                 type="button"

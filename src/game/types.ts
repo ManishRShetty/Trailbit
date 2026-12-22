@@ -162,6 +162,7 @@ export interface DlcPack {
 export interface GameSettings {
   cameraTilePx: 40 | 48 | 56;
   showLabels: boolean;
+  soundEnabled: boolean;
   defaultMode: GameMode;
   wsUrlOverride: string;
 }

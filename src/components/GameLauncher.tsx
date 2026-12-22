@@ -445,6 +445,27 @@ export function GameLauncher({
 
             <div className="flex items-center justify-between">
               <div>
+                <div className="font-bold text-white">Sound Effects</div>
+                <div className="text-[11px] text-slate-400">
+                  16-bit retro SFX for hits, chopping, mining &amp; taming
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateSettings({
+                    ...settings,
+                    soundEnabled: !settings.soundEnabled,
+                  })
+                }
+                className="rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                {settings.soundEnabled ? 'On' : 'Off'}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
                 <div className="font-bold text-white">Placeholder Labels</div>
                 <div className="text-[11px] text-slate-400">
                   Show text tags on untextured placeholders
