@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "android/**",
+    "src-tauri/**",
     "next-env.d.ts",
   ]),
 ]);
