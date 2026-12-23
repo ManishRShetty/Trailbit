@@ -13,6 +13,12 @@ import {
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
 import { updateEcosystem } from '@/game/ecology';
+import {
+  DAY_CYCLE_SECONDS,
+  getTimePhaseInfo,
+  LightSource,
+  renderDayNightLighting,
+} from '@/game/lighting';
 import { pickLoreForTile } from '@/game/lore';
 import { sfx } from '@/game/sound';
 import {
@@ -98,6 +104,8 @@ interface InteractableTarget {
 export function GameView() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dayPhaseRef = useRef(0.32);
   const worldRef = useRef<InfiniteWorldGenerator | null>(null);
   const worldIdRef = useRef('world-1');
   const worldNameRef = useRef('Cozy World');
@@ -170,6 +178,10 @@ export function GameView() {
   const [coords, setCoords] = useState({ x: 0, y: 0 });
   const [currentBiome, setCurrentBiome] = useState<BiomeId>('meadow');
   const [isSwimming, setIsSwimming] = useState(false);
+  const [timeBadge, setTimeBadge] = useState<{ label: string; icon: string }>({
+    label: 'Day',
+    icon: '☀️',
+  });
   const [discoveries, setDiscoveries] = useState<
     Record<string, DiscoveryEntry>
   >({});
@@ -518,9 +530,17 @@ export function GameView() {
     };
     respawnPointRef.current = pos;
     setRespawnPoint(pos);
-    showToast(
-      `Respawn point set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)})!`
-    );
+    const phaseInfo = getTimePhaseInfo(dayPhaseRef.current);
+    if (phaseInfo.label === 'Night' || phaseInfo.label === 'Sunset') {
+      dayPhaseRef.current = 0.28;
+      showToast(
+        `Rested until morning! Respawn set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)}).`
+      );
+    } else {
+      showToast(
+        `Respawn point set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)})!`
+      );
+    }
   }, [showToast]);
 
   const handleUseTool = useCallback(() => {
@@ -1009,6 +1029,10 @@ export function GameView() {
         if (dashCooldownRef.current > 0) {
           dashCooldownRef.current = Math.max(0, dashCooldownRef.current - dt);
         }
+        if (dt > 0) {
+          dayPhaseRef.current =
+            (dayPhaseRef.current + dt / DAY_CYCLE_SECONDS) % 1;
+        }
 
         // 1. Player movement (slower when swimming in water/deep_water)
         const keys = keysRef.current;
@@ -1172,6 +1196,7 @@ export function GameView() {
 
           // Pass 1: Ground tiles
           const renderables: Array<{ sortY: number; draw: () => void }> = [];
+          const lights: LightSource[] = [];
 
           for (const chunk of visibleChunks) {
             for (let ly = 0; ly < CHUNK_SIZE; ly++) {
@@ -1226,6 +1251,24 @@ export function GameView() {
                 }
                 if (tile.structure) {
                   const structKey = tile.structure;
+                  if (
+                    structKey === 'campfire' ||
+                    structKey === 'cozy_cabin' ||
+                    structKey === 'forest_shrine'
+                  ) {
+                    const radiusTiles =
+                      structKey === 'campfire'
+                        ? 3.8
+                        : structKey === 'cozy_cabin'
+                        ? 3.2
+                        : 2.6;
+                    lights.push({
+                      x: sx + tilePx / 2,
+                      y: sy + tilePx / 2,
+                      radiusPx: tilePx * radiusTiles,
+                      warm: true,
+                    });
+                  }
                   renderables.push({
                     sortY: tile.y + 0.95,
                     draw: () =>
@@ -1247,6 +1290,12 @@ export function GameView() {
           if (respawnPointRef.current) {
             const bx = Math.floor((respawnPointRef.current.x - 0.5) * tilePx - camX);
             const by = Math.floor((respawnPointRef.current.y - 0.5) * tilePx - camY);
+            lights.push({
+              x: bx + tilePx / 2,
+              y: by + tilePx / 2,
+              radiusPx: tilePx * 2.4,
+              warm: true,
+            });
             ctx.save();
             ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
             ctx.fillRect(bx + 6, by + 6, tilePx - 12, tilePx - 12);
@@ -1408,6 +1457,28 @@ export function GameView() {
             item.draw();
           }
 
+          // Pass 3: Day / Night Cycle + Warm Light Cutouts
+          lights.push({
+            x: px + tilePx / 2,
+            y: py + tilePx / 2,
+            radiusPx: tilePx * 2.3,
+            warm: false,
+          });
+          if (!lightCanvasRef.current && typeof document !== 'undefined') {
+            lightCanvasRef.current = document.createElement('canvas');
+          }
+          if (lightCanvasRef.current) {
+            renderDayNightLighting(
+              ctx,
+              lightCanvasRef.current,
+              viewW,
+              viewH,
+              dayPhaseRef.current,
+              lights,
+              timeSec
+            );
+          }
+
           ctx.restore();
         }
 
@@ -1425,6 +1496,8 @@ export function GameView() {
           setIsSwimming(
             currentTile.tile === 'water' || currentTile.tile === 'deep_water'
           );
+          const pInfo = getTimePhaseInfo(dayPhaseRef.current);
+          setTimeBadge({ label: pInfo.label, icon: pInfo.icon });
 
           const bInfo = BIOME_CATALOG[currentTile.biome];
           if (
@@ -1882,6 +1955,9 @@ export function GameView() {
             </span>
             <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
               {coords.x}, {coords.y}
+            </span>
+            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200">
+              {timeBadge.icon} {timeBadge.label}
             </span>
             {isSwimming && (
               <span className="rounded border border-sky-400/30 bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">
