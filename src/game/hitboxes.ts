@@ -14,21 +14,22 @@ export interface HitboxRect {
 const STORAGE_KEY = 'trailbit_dev_hitboxes_v1';
 
 const DEFAULT_HITBOXES: Record<string, HitboxRect> = {
-  player: { offsetX: 0, offsetY: 0.06, halfW: 0.25, halfH: 0.24 },
-  oak_tree: { offsetX: 0, offsetY: 0.16, halfW: 0.28, halfH: 0.24 },
-  pine_tree: { offsetX: 0, offsetY: 0.16, halfW: 0.26, halfH: 0.22 },
-  snow_pine: { offsetX: 0, offsetY: 0.16, halfW: 0.26, halfH: 0.22 },
-  rock: { offsetX: 0, offsetY: 0.08, halfW: 0.36, halfH: 0.32 },
-  cactus: { offsetX: 0, offsetY: 0.1, halfW: 0.28, halfH: 0.28 },
-  berry_bush: { offsetX: 0, offsetY: 0.08, halfW: 0.34, halfH: 0.3 },
-  driftwood: { offsetX: 0, offsetY: 0.1, halfW: 0.36, halfH: 0.24 },
-  flower_patch: { offsetX: 0, offsetY: 0, halfW: 0.4, halfH: 0.4 },
-  mushroom: { offsetX: 0, offsetY: 0.06, halfW: 0.28, halfH: 0.28 },
-  cozy_cabin: { offsetX: 0, offsetY: 0.1, halfW: 0.46, halfH: 0.38 },
-  ancient_ruins: { offsetX: 0, offsetY: 0.1, halfW: 0.46, halfH: 0.38 },
-  campfire: { offsetX: 0, offsetY: 0.08, halfW: 0.34, halfH: 0.3 },
-  forest_shrine: { offsetX: 0, offsetY: 0.08, halfW: 0.4, halfH: 0.34 },
-  desert_oasis_well: { offsetX: 0, offsetY: 0.08, halfW: 0.4, halfH: 0.34 },
+  'oak_tree': { offsetX: 0, offsetY: 0.04, halfW: 0.1, halfH: 0.4 },
+  'pine_tree': { offsetX: 0, offsetY: 0, halfW: 0.08, halfH: 0.5 },
+  'rock': { offsetX: 0, offsetY: 0.12, halfW: 0.3, halfH: 0.28 },
+  'cactus': { offsetX: 0, offsetY: -0.02, halfW: 0.28, halfH: 0.42 },
+  'tiger:down': { offsetX: 0, offsetY: -0.02, halfW: 0.24, halfH: 0.52 },
+  'tiger:left': { offsetX: -0.06, offsetY: 0.22, halfW: 0.6, halfH: 0.28 },
+  'tiger:right': { offsetX: 0.14, offsetY: 0.22, halfW: 0.54, halfH: 0.28 },
+  'tiger:up': { offsetX: 0.02, offsetY: -0.1, halfW: 0.24, halfH: 0.5 },
+  'berry_bush': { offsetX: 0, offsetY: 0.08, halfW: 0.34, halfH: 0.3 },
+  'driftwood': { offsetX: 0, offsetY: 0.16, halfW: 0.36, halfH: 0.24 },
+  'flower_patch': { offsetX: 0, offsetY: 0.18, halfW: 0.28, halfH: 0.32 },
+  'mushroom': { offsetX: 0.02, offsetY: 0.2, halfW: 0.26, halfH: 0.22 },
+  'player:down': { offsetX: 0, offsetY: 0.04, halfW: 0.24, halfH: 0.4 },
+  'player:left': { offsetX: 0, offsetY: 0.06, halfW: 0.26, halfH: 0.4 },
+  'player:right': { offsetX: 0, offsetY: 0.06, halfW: 0.26, halfH: 0.4 },
+  'player:up': { offsetX: 0, offsetY: 0.04, halfW: 0.24, halfH: 0.38 },
 };
 
 let overrideCache: Record<string, HitboxRect> | null = null;
