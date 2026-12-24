@@ -203,8 +203,8 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       src: '/sprites/pinetree.png',
       sx: 0,
       sy: 0,
-      sw: 16,
-      sh: 32,
+      sw: 48,
+      sh: 96,
     },
   },
   snow_pine: {
@@ -1374,93 +1374,93 @@ export function drawEntitySprite(
       col = Math.floor(timeSec * 12) % 6;
     } else if (ent.tamed && ent.state === 'follow_player') {
       const isMoving = Math.abs(ent.vx) >= 0.05 || Math.abs(ent.vy) >= 0.05;
-        if (isMoving || sheetCfg.hoverIdle) {
-          row = dirRow;
-          col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
-        } else {
-          row = 4;
-          col = dirRow;
-        }
+      if (isMoving || sheetCfg.hoverIdle) {
+        row = dirRow;
+        col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
       } else {
-        const isMoving = ent.state === 'wander' || ent.state === 'flee';
-          if (isMoving || sheetCfg.hoverIdle) {
-            row = dirRow;
-            col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
-          } else {
-            row = 4;
-            col = dirRow;
-          }
-        }
-      } else if (ent.state === 'ambush') {
-        row = 3;
-        col = 0;
-        flipX = ent.facing === 'right';
-      } else if (ent.state === 'rest') {
-        row = 3;
-        col = 2;
-      } else if (ent.state === 'chase' || ent.state === 'attack_player') {
-        if (Math.floor(timeSec * 6) % 2 === 0) {
-          row = 3;
-          col = 1;
-          flipX = ent.facing === 'right';
-        } else {
-          if (ent.facing === 'down') row = 0;
-          else if (ent.facing === 'up') row = 1;
-          else {
-            row = 2;
-            flipX = ent.facing === 'right';
-          }
-          col = Math.floor(timeSec * 10) % 4;
-        }
-      } else if (ent.tamed && ent.state === 'follow_player') {
-        // Sitting calmly when tamed, or walking when moving
-        if (Math.abs(ent.vx) < 0.05 && Math.abs(ent.vy) < 0.05) {
-          row = 3;
-          col = 3;
-        } else {
-          if (ent.facing === 'down') row = 0;
-          else if (ent.facing === 'up') row = 1;
-          else {
-            row = 2;
-            flipX = ent.facing === 'right';
-          }
-          col = Math.floor(timeSec * 8) % 4;
-        }
-      } else {
-        if (ent.facing === 'down') row = 0;
-        else if (ent.facing === 'up') row = 1;
-        else {
-          row = 2;
-          flipX = ent.facing === 'right';
-        }
-        const isMoving = ent.state === 'wander' || ent.state === 'flee';
-        col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
+        row = 4;
+        col = dirRow;
       }
-
-      const smartGrid =
-        sheetCfg.layout === 'grid_6x5' || sheetCfg.layout === 'grid_8x5'
-          ? getSmartGrid(img, sheetCfg.cols, sheetCfg.rows)
-          : null;
-      const cell = smartGrid?.cells[row]?.[col];
-
-      ctx.save();
-      if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
-        const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
-        const dw = Math.round(cell.sw * fitScale);
-        const dh = Math.round(cell.sh * fitScale);
-        const dx = Math.round(drawX + (drawSize - dw) / 2);
-        const dy = Math.round(drawY + drawSize - dh);
-        ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+    } else {
+      const isMoving = ent.state === 'wander' || ent.state === 'flee';
+      if (isMoving || sheetCfg.hoverIdle) {
+        row = dirRow;
+        col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
       } else {
-        const sx = col * frameW;
-        const sy = row * frameH;
-        if (flipX) {
-          ctx.translate(drawX + drawSize, drawY);
-          ctx.scale(-1, 1);
-          ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
-        } else {
-          ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
-        }
+        row = 4;
+        col = dirRow;
       }
-      ctx.restore();
     }
+  } else if (ent.state === 'ambush') {
+    row = 3;
+    col = 0;
+    flipX = ent.facing === 'right';
+  } else if (ent.state === 'rest') {
+    row = 3;
+    col = 2;
+  } else if (ent.state === 'chase' || ent.state === 'attack_player') {
+    if (Math.floor(timeSec * 6) % 2 === 0) {
+      row = 3;
+      col = 1;
+      flipX = ent.facing === 'right';
+    } else {
+      if (ent.facing === 'down') row = 0;
+      else if (ent.facing === 'up') row = 1;
+      else {
+        row = 2;
+        flipX = ent.facing === 'right';
+      }
+      col = Math.floor(timeSec * 10) % 4;
+    }
+  } else if (ent.tamed && ent.state === 'follow_player') {
+    // Sitting calmly when tamed, or walking when moving
+    if (Math.abs(ent.vx) < 0.05 && Math.abs(ent.vy) < 0.05) {
+      row = 3;
+      col = 3;
+    } else {
+      if (ent.facing === 'down') row = 0;
+      else if (ent.facing === 'up') row = 1;
+      else {
+        row = 2;
+        flipX = ent.facing === 'right';
+      }
+      col = Math.floor(timeSec * 8) % 4;
+    }
+  } else {
+    if (ent.facing === 'down') row = 0;
+    else if (ent.facing === 'up') row = 1;
+    else {
+      row = 2;
+      flipX = ent.facing === 'right';
+    }
+    const isMoving = ent.state === 'wander' || ent.state === 'flee';
+    col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
+  }
+
+  const smartGrid =
+    sheetCfg.layout === 'grid_6x5' || sheetCfg.layout === 'grid_8x5'
+      ? getSmartGrid(img, sheetCfg.cols, sheetCfg.rows)
+      : null;
+  const cell = smartGrid?.cells[row]?.[col];
+
+  ctx.save();
+  if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
+    const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
+    const dw = Math.round(cell.sw * fitScale);
+    const dh = Math.round(cell.sh * fitScale);
+    const dx = Math.round(drawX + (drawSize - dw) / 2);
+    const dy = Math.round(drawY + drawSize - dh);
+    ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+  } else {
+    const sx = col * frameW;
+    const sy = row * frameH;
+    if (flipX) {
+      ctx.translate(drawX + drawSize, drawY);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
+    } else {
+      ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
+    }
+  }
+  ctx.restore();
+}

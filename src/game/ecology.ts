@@ -141,6 +141,234 @@ function stepAnimalWithSlide(
   return moved;
 }
 
+function isTileWalkableForAnimal(
+  gen: InfiniteWorldGenerator,
+  ent: WorldEntity,
+  tx: number,
+  ty: number
+): boolean {
+  const meta = getEntityMeta(ent);
+  if (meta.canFly || ent.bossId === 'apex_hunter') return true;
+  const tile = gen.getTile(tx, ty);
+  if (tile.solid) return false;
+  if (tile.biome === 'ocean' && !meta.canSwim && !ent.tamed) return false;
+  return true;
+}
+
+interface CachedPath {
+  goalTx: number;
+  goalTy: number;
+  waypoints: { x: number; y: number }[];
+  expiresAt: number;
+}
+
+const animalPathCache = new WeakMap<WorldEntity, CachedPath>();
+
+function findPathAStar(
+  gen: InfiniteWorldGenerator,
+  ent: WorldEntity,
+  startX: number,
+  startY: number,
+  goalX: number,
+  goalY: number
+): { x: number; y: number }[] {
+  const stx = Math.floor(startX);
+  const sty = Math.floor(startY);
+  const gtx = Math.floor(goalX);
+  const gty = Math.floor(goalY);
+  if (stx === gtx && sty === gty) return [{ x: goalX, y: goalY }];
+
+  const key = (x: number, y: number) => `${x},${y}`;
+  const open: { x: number; y: number; g: number; f: number }[] = [
+    { x: stx, y: sty, g: 0, f: Math.hypot(gtx - stx, gty - sty) },
+  ];
+  const gScore = new Map<string, number>([[key(stx, sty), 0]]);
+  const cameFrom = new Map<string, { x: number; y: number }>();
+  const closed = new Set<string>();
+
+  const dirs = [
+    [1, 0, 1],
+    [-1, 0, 1],
+    [0, 1, 1],
+    [0, -1, 1],
+    [1, 1, 1.414],
+    [1, -1, 1.414],
+    [-1, 1, 1.414],
+    [-1, -1, 1.414],
+  ];
+
+  let bestNode = { x: stx, y: sty, dist: Math.hypot(gtx - stx, gty - sty) };
+  let iterations = 0;
+
+  while (open.length > 0 && iterations < 160) {
+    iterations++;
+    let bestIdx = 0;
+    for (let i = 1; i < open.length; i++) {
+      if (open[i].f < open[bestIdx].f) bestIdx = i;
+    }
+    const curr = open.splice(bestIdx, 1)[0];
+    const cKey = key(curr.x, curr.y);
+    if (closed.has(cKey)) continue;
+    closed.add(cKey);
+
+    const dToGoal = Math.hypot(gtx - curr.x, gty - curr.y);
+    if (dToGoal < bestNode.dist) {
+      bestNode = { x: curr.x, y: curr.y, dist: dToGoal };
+    }
+
+    if (curr.x === gtx && curr.y === gty) {
+      bestNode = { x: gtx, y: gty, dist: 0 };
+      break;
+    }
+
+    for (const [dx, dy, cost] of dirs) {
+      const nx = curr.x + dx;
+      const ny = curr.y + dy;
+      const nKey = key(nx, ny);
+      if (closed.has(nKey)) continue;
+      if (Math.abs(nx - stx) > 14 || Math.abs(ny - sty) > 14) continue;
+
+      const isGoal = nx === gtx && ny === gty;
+      if (!isGoal && !isTileWalkableForAnimal(gen, ent, nx, ny)) continue;
+
+      // Prevent diagonal corner clipping through solid trees/rocks
+      if (dx !== 0 && dy !== 0) {
+        if (
+          !isTileWalkableForAnimal(gen, ent, curr.x + dx, curr.y) ||
+          !isTileWalkableForAnimal(gen, ent, curr.x, curr.y + dy)
+        ) {
+          continue;
+        }
+      }
+
+      const tentativeG = curr.g + cost;
+      const prevG = gScore.get(nKey);
+      if (prevG === undefined || tentativeG < prevG) {
+        gScore.set(nKey, tentativeG);
+        cameFrom.set(nKey, { x: curr.x, y: curr.y });
+        open.push({
+          x: nx,
+          y: ny,
+          g: tentativeG,
+          f: tentativeG + Math.hypot(gtx - nx, gty - ny),
+        });
+      }
+    }
+  }
+
+  const path: { x: number; y: number }[] = [];
+  let trace: { x: number; y: number } | undefined = {
+    x: bestNode.x,
+    y: bestNode.y,
+  };
+  while (trace && !(trace.x === stx && trace.y === sty)) {
+    path.push({ x: trace.x + 0.5, y: trace.y + 0.5 });
+    trace = cameFrom.get(key(trace.x, trace.y));
+  }
+  path.reverse();
+  if (bestNode.x === gtx && bestNode.y === gty && path.length > 0) {
+    path[path.length - 1] = { x: goalX, y: goalY };
+  }
+  return path;
+}
+
+function moveAnimalToward(
+  gen: InfiniteWorldGenerator,
+  ent: WorldEntity,
+  targetX: number,
+  targetY: number,
+  speed: number,
+  dt: number
+): void {
+  const dxDirect = targetX - ent.x;
+  const dyDirect = targetY - ent.y;
+  const distDirect = Math.hypot(dxDirect, dyDirect);
+  if (distDirect < 0.001) return;
+
+  const meta = getEntityMeta(ent);
+  if (meta.canFly || ent.bossId === 'apex_hunter') {
+    updateFacing(ent, dxDirect, dyDirect);
+    ent.vx = (dxDirect / distDirect) * speed;
+    ent.vy = (dyDirect / distDirect) * speed;
+    ent.x += ent.vx * dt;
+    ent.y += ent.vy * dt;
+    return;
+  }
+
+  // Fast path: if straight line 1.6 tiles ahead is completely clear, go direct
+  const stepCheck = Math.min(0.85, distDirect);
+  const directClear =
+    canAnimalStep(
+      gen,
+      ent,
+      ent.x + (dxDirect / distDirect) * stepCheck,
+      ent.y + (dyDirect / distDirect) * stepCheck
+    ) &&
+    canAnimalStep(
+      gen,
+      ent,
+      ent.x + (dxDirect / distDirect) * Math.min(1.6, distDirect),
+      ent.y + (dyDirect / distDirect) * Math.min(1.6, distDirect)
+    );
+
+  if (directClear) {
+    updateFacing(ent, dxDirect, dyDirect);
+    ent.vx = (dxDirect / distDirect) * speed;
+    ent.vy = (dyDirect / distDirect) * speed;
+    stepAnimalWithSlide(gen, ent, ent.vx * dt, ent.vy * dt);
+    return;
+  }
+
+  // Otherwise use cached A* pathfinding around trees/rocks/water
+  const now = performance.now();
+  const gtx = Math.floor(targetX);
+  const gty = Math.floor(targetY);
+  let cached = animalPathCache.get(ent);
+  if (
+    !cached ||
+    cached.expiresAt < now ||
+    Math.abs(cached.goalTx - gtx) > 1 ||
+    Math.abs(cached.goalTy - gty) > 1 ||
+    cached.waypoints.length === 0
+  ) {
+    cached = {
+      goalTx: gtx,
+      goalTy: gty,
+      waypoints: findPathAStar(gen, ent, ent.x, ent.y, targetX, targetY),
+      expiresAt: now + 450,
+    };
+    animalPathCache.set(ent, cached);
+  }
+
+  while (
+    cached.waypoints.length > 1 &&
+    Math.hypot(cached.waypoints[0].x - ent.x, cached.waypoints[0].y - ent.y) < 0.35
+  ) {
+    cached.waypoints.shift();
+  }
+
+  const wp = cached.waypoints[0];
+  if (wp) {
+    const wx = wp.x - ent.x;
+    const wy = wp.y - ent.y;
+    const wDist = Math.hypot(wx, wy) || 1;
+    updateFacing(ent, wx, wy);
+    ent.vx = (wx / wDist) * speed;
+    ent.vy = (wy / wDist) * speed;
+    if (!stepAnimalWithSlide(gen, ent, ent.vx * dt, ent.vy * dt)) {
+      cached.expiresAt = 0; // force repath if blocked
+    }
+  } else {
+    updateFacing(ent, dxDirect, dyDirect);
+    stepAnimalWithSlide(
+      gen,
+      ent,
+      (dxDirect / distDirect) * speed * dt,
+      (dyDirect / distDirect) * speed * dt
+    );
+  }
+}
+
 export function updateEcosystem(
   entities: WorldEntity[],
   gen: InfiniteWorldGenerator,
@@ -232,13 +460,7 @@ export function updateEcosystem(
             }
           }
         } else {
-          updateFacing(ent, dx, dy);
-          stepAnimalWithSlide(
-            gen,
-            ent,
-            (dx / dist) * def.chaseSpeed * dt,
-            (dy / dist) * def.chaseSpeed * dt
-          );
+          moveAnimalToward(gen, ent, threat.x, threat.y, def.chaseSpeed, dt);
         }
         continue;
       }
@@ -246,13 +468,8 @@ export function updateEcosystem(
       // Follow player gently
       ent.state = 'follow_player';
       if (distToPlayer > 2.2) {
-        const dx = ctx.playerX - ent.x;
-        const dy = ctx.playerY - ent.y;
-        updateFacing(ent, dx, dy);
         const moveSpeed = distToPlayer > 5 ? def.chaseSpeed : def.speed * 1.3;
-        ent.vx = (dx / distToPlayer) * moveSpeed;
-        ent.vy = (dy / distToPlayer) * moveSpeed;
-        stepAnimalWithSlide(gen, ent, ent.vx * dt, ent.vy * dt);
+        moveAnimalToward(gen, ent, ctx.playerX, ctx.playerY, moveSpeed, dt);
       } else {
         ent.vx = 0;
         ent.vy = 0;
@@ -314,15 +531,7 @@ export function updateEcosystem(
             ent.attackCooldown = ent.isBoss ? 0.95 : 1.25;
           }
         } else {
-          const dx = ctx.playerX - ent.x;
-          const dy = ctx.playerY - ent.y;
-          updateFacing(ent, dx, dy);
-          stepAnimalWithSlide(
-            gen,
-            ent,
-            (dx / distToPlayer) * def.chaseSpeed * dt,
-            (dy / distToPlayer) * def.chaseSpeed * dt
-          );
+          moveAnimalToward(gen, ent, ctx.playerX, ctx.playerY, def.chaseSpeed, dt);
         }
         continue;
       }
@@ -361,13 +570,7 @@ export function updateEcosystem(
             }
           }
         } else {
-          updateFacing(ent, dx, dy);
-          const nx = ent.x + (dx / dist) * def.chaseSpeed * dt;
-          const ny = ent.y + (dy / dist) * def.chaseSpeed * dt;
-          if (canAnimalStep(gen, ent, nx, ny)) {
-            ent.x = nx;
-            ent.y = ny;
-          }
+          moveAnimalToward(gen, ent, rival.x, rival.y, def.chaseSpeed, dt);
         }
         continue;
       }
@@ -403,13 +606,7 @@ export function updateEcosystem(
             }
           }
         } else {
-          updateFacing(ent, dx, dy);
-          const nx = ent.x + (dx / dist) * def.chaseSpeed * dt;
-          const ny = ent.y + (dy / dist) * def.chaseSpeed * dt;
-          if (canAnimalStep(gen, ent, nx, ny)) {
-            ent.x = nx;
-            ent.y = ny;
-          }
+          moveAnimalToward(gen, ent, threat.x, threat.y, def.chaseSpeed, dt);
         }
         continue;
       }
@@ -442,13 +639,14 @@ export function updateEcosystem(
       const dx = ent.x - nearestPredator.x;
       const dy = ent.y - nearestPredator.y;
       const len = Math.hypot(dx, dy) || 1;
-      updateFacing(ent, dx, dy);
-      const nx = ent.x + (dx / len) * def.chaseSpeed * dt;
-      const ny = ent.y + (dy / len) * def.chaseSpeed * dt;
-      if (canAnimalStep(gen, ent, nx, ny)) {
-        ent.x = nx;
-        ent.y = ny;
-      }
+      moveAnimalToward(
+        gen,
+        ent,
+        ent.x + (dx / len) * 4.0,
+        ent.y + (dy / len) * 4.0,
+        def.chaseSpeed,
+        dt
+      );
       continue;
     }
 
@@ -502,12 +700,14 @@ export function updateEcosystem(
           continue;
         }
 
-        const nx = ent.x + (dx / dist) * def.chaseSpeed * dt;
-        const ny = ent.y + (dy / dist) * def.chaseSpeed * dt;
-        if (canAnimalStep(gen, ent, nx, ny)) {
-          ent.x = nx;
-          ent.y = ny;
-        }
+        moveAnimalToward(
+          gen,
+          ent,
+          nearestPrey.x,
+          nearestPrey.y,
+          def.chaseSpeed,
+          dt
+        );
         continue;
       }
     }
