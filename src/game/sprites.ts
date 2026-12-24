@@ -870,8 +870,8 @@ export function drawAnimalOverlays(
     ctx.fillStyle = ent.isTribe
       ? '#f87171'
       : ent.faction === 'tribe'
-      ? '#fbbf24'
-      : '#86efac';
+        ? '#fbbf24'
+        : '#86efac';
     ctx.fillText(text, cx, topY - 1);
     ctx.restore();
     return;
@@ -1042,13 +1042,28 @@ interface AnimatedSheetConfig {
   cols: number;
   rows: number;
   layout: 'tiger_4x4' | 'grid_8x5' | 'grid_6x5';
+  hoverIdle?: boolean;
 }
 
 const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = {
   tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
   elder_tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
-  eagle: { src: '/sprites/eagle.png', cols: 8, rows: 5, layout: 'grid_8x5' },
-  sky_sovereign_eagle: { src: '/sprites/eagle.png', cols: 8, rows: 5, layout: 'grid_8x5' },
+  eagle: {
+    src: '/sprites/eagle_move.png',
+    attackSrc: '/sprites/eagle_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+    hoverIdle: true,
+  },
+  sky_sovereign_eagle: {
+    src: '/sprites/eagle_move.png',
+    attackSrc: '/sprites/eagle_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+    hoverIdle: true,
+  },
   snake: {
     src: '/sprites/snake_move.png',
     attackSrc: '/sprites/snake_attack.png',
@@ -1147,10 +1162,10 @@ export function drawEntitySprite(
       ent.facing === 'down'
         ? 0
         : ent.facing === 'left'
-        ? 1
-        : ent.facing === 'right'
-        ? 2
-        : 3;
+          ? 1
+          : ent.facing === 'right'
+            ? 2
+            : 3;
 
     if (ent.state === 'rest') {
       row = 4;
@@ -1175,10 +1190,10 @@ export function drawEntitySprite(
       ent.facing === 'down'
         ? 0
         : ent.facing === 'left'
-        ? 1
-        : ent.facing === 'right'
-        ? 2
-        : 3;
+          ? 1
+          : ent.facing === 'right'
+            ? 2
+            : 3;
 
     if (ent.state === 'rest') {
       row = 4;
@@ -1191,79 +1206,79 @@ export function drawEntitySprite(
       col = Math.floor(timeSec * 12) % 6;
     } else if (ent.tamed && ent.state === 'follow_player') {
       const isMoving = Math.abs(ent.vx) >= 0.05 || Math.abs(ent.vy) >= 0.05;
-      if (isMoving) {
-        row = dirRow;
-        col = Math.floor(timeSec * 9) % 6;
+        if (isMoving || sheetCfg.hoverIdle) {
+          row = dirRow;
+          col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
+        } else {
+          row = 4;
+          col = dirRow;
+        }
       } else {
-        row = 4;
-        col = dirRow;
-      }
-    } else {
-      const isMoving = ent.state === 'wander' || ent.state === 'flee';
-      if (isMoving) {
-        row = dirRow;
-        col = Math.floor(timeSec * 9) % 6;
+        const isMoving = ent.state === 'wander' || ent.state === 'flee';
+          if (isMoving || sheetCfg.hoverIdle) {
+            row = dirRow;
+            col = Math.floor(timeSec * (isMoving ? 10 : 6)) % 6;
+          } else {
+            row = 4;
+            col = dirRow;
+          }
+        }
+      } else if (ent.state === 'ambush') {
+        row = 3;
+        col = 0;
+        flipX = ent.facing === 'right';
+      } else if (ent.state === 'rest') {
+        row = 3;
+        col = 2;
+      } else if (ent.state === 'chase' || ent.state === 'attack_player') {
+        if (Math.floor(timeSec * 6) % 2 === 0) {
+          row = 3;
+          col = 1;
+          flipX = ent.facing === 'right';
+        } else {
+          if (ent.facing === 'down') row = 0;
+          else if (ent.facing === 'up') row = 1;
+          else {
+            row = 2;
+            flipX = ent.facing === 'right';
+          }
+          col = Math.floor(timeSec * 10) % 4;
+        }
+      } else if (ent.tamed && ent.state === 'follow_player') {
+        // Sitting calmly when tamed, or walking when moving
+        if (Math.abs(ent.vx) < 0.05 && Math.abs(ent.vy) < 0.05) {
+          row = 3;
+          col = 3;
+        } else {
+          if (ent.facing === 'down') row = 0;
+          else if (ent.facing === 'up') row = 1;
+          else {
+            row = 2;
+            flipX = ent.facing === 'right';
+          }
+          col = Math.floor(timeSec * 8) % 4;
+        }
       } else {
-        row = 4;
-        col = dirRow;
+        if (ent.facing === 'down') row = 0;
+        else if (ent.facing === 'up') row = 1;
+        else {
+          row = 2;
+          flipX = ent.facing === 'right';
+        }
+        const isMoving = ent.state === 'wander' || ent.state === 'flee';
+        col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
       }
-    }
-  } else if (ent.state === 'ambush') {
-    row = 3;
-    col = 0;
-    flipX = ent.facing === 'right';
-  } else if (ent.state === 'rest') {
-    row = 3;
-    col = 2;
-  } else if (ent.state === 'chase' || ent.state === 'attack_player') {
-    if (Math.floor(timeSec * 6) % 2 === 0) {
-      row = 3;
-      col = 1;
-      flipX = ent.facing === 'right';
-    } else {
-      if (ent.facing === 'down') row = 0;
-      else if (ent.facing === 'up') row = 1;
-      else {
-        row = 2;
-        flipX = ent.facing === 'right';
-      }
-      col = Math.floor(timeSec * 10) % 4;
-    }
-  } else if (ent.tamed && ent.state === 'follow_player') {
-    // Sitting calmly when tamed, or walking when moving
-    if (Math.abs(ent.vx) < 0.05 && Math.abs(ent.vy) < 0.05) {
-      row = 3;
-      col = 3;
-    } else {
-      if (ent.facing === 'down') row = 0;
-      else if (ent.facing === 'up') row = 1;
-      else {
-        row = 2;
-        flipX = ent.facing === 'right';
-      }
-      col = Math.floor(timeSec * 8) % 4;
-    }
-  } else {
-    if (ent.facing === 'down') row = 0;
-    else if (ent.facing === 'up') row = 1;
-    else {
-      row = 2;
-      flipX = ent.facing === 'right';
-    }
-    const isMoving = ent.state === 'wander' || ent.state === 'flee';
-    col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
-  }
 
-  const sx = col * frameW;
-  const sy = row * frameH;
+      const sx = col * frameW;
+      const sy = row * frameH;
 
-  ctx.save();
-  if (flipX) {
-    ctx.translate(drawX + drawSize, drawY);
-    ctx.scale(-1, 1);
-    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
-  } else {
-    ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
-  }
-  ctx.restore();
-}
+      ctx.save();
+      if (flipX) {
+        ctx.translate(drawX + drawSize, drawY);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
+      } else {
+        ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
+      }
+      ctx.restore();
+    }
