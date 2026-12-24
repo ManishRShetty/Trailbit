@@ -1285,6 +1285,10 @@ export function GameView() {
                   down: gen.getTile(tile.x, tile.y + 1).tile,
                   left: gen.getTile(tile.x - 1, tile.y).tile,
                   right: gen.getTile(tile.x + 1, tile.y).tile,
+                  upLeft: gen.getTile(tile.x - 1, tile.y - 1).tile,
+                  upRight: gen.getTile(tile.x + 1, tile.y - 1).tile,
+                  downLeft: gen.getTile(tile.x - 1, tile.y + 1).tile,
+                  downRight: gen.getTile(tile.x + 1, tile.y + 1).tile,
                 });
 
                 if (tile.prop) {

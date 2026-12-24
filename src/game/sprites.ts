@@ -1123,6 +1123,10 @@ export interface NeighborTiles {
   down: TileId;
   left: TileId;
   right: TileId;
+  upLeft?: TileId;
+  upRight?: TileId;
+  downLeft?: TileId;
+  downRight?: TileId;
 }
 
 const isWaterTile = (t: TileId) => t === 'water' || t === 'deep_water';
@@ -1197,22 +1201,48 @@ function getDitheredMask(
   return off;
 }
 
-function drawTexturedDitherEdge(
+function getDitheredCornerMask(
+  vSide: 'up' | 'down',
+  hSide: 'left' | 'right'
+): HTMLCanvasElement | null {
+  const key = `corner:${vSide}:${hSide}`;
+  const existing = ditherEdgeCache.get(key);
+  if (existing) return existing;
+
+  const mV = getDitheredMask(vSide);
+  const mH = getDitheredMask(hSide);
+  if (!mV || !mH) return null;
+
+  const size = 64;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(mV, 0, 0, size, size);
+  octx.globalCompositeOperation = 'destination-in';
+  octx.drawImage(mH, 0, 0, size, size);
+
+  ditherEdgeCache.set(key, off);
+  return off;
+}
+
+function drawMaskedNeighbor(
   ctx: CanvasRenderingContext2D,
   neighborTile: TileId,
+  mask: HTMLCanvasElement,
+  cacheKey: string,
   sx: number,
   sy: number,
-  tileSizePx: number,
-  side: 'up' | 'down' | 'left' | 'right'
+  tileSizePx: number
 ): void {
   const desc = SPRITE_REGISTRY[neighborTile];
   if (!desc?.sheet) return;
   const img = getOrLoadImage(desc.sheet.src);
   if (!img) return;
-  const mask = getDitheredMask(side);
-  if (!mask) return;
 
-  const cacheKey = `edge:${neighborTile}:${side}`;
   let masked = ditherEdgeCache.get(cacheKey);
   if (!masked) {
     let srcX = desc.sheet.sx;
@@ -1247,6 +1277,27 @@ function drawTexturedDitherEdge(
   }
 
   ctx.drawImage(masked, sx, sy, tileSizePx, tileSizePx);
+}
+
+function drawTexturedDitherEdge(
+  ctx: CanvasRenderingContext2D,
+  neighborTile: TileId,
+  sx: number,
+  sy: number,
+  tileSizePx: number,
+  side: 'up' | 'down' | 'left' | 'right'
+): void {
+  const mask = getDitheredMask(side);
+  if (!mask) return;
+  drawMaskedNeighbor(
+    ctx,
+    neighborTile,
+    mask,
+    `edge:${neighborTile}:${side}`,
+    sx,
+    sy,
+    tileSizePx
+  );
 }
 
 /**
@@ -1292,6 +1343,41 @@ export function drawTileTransitions(
     if (neighbor === tileId) continue;
     if (TILE_LAYER_PRIORITY[neighbor] > selfPriority) {
       drawTexturedDitherEdge(ctx, neighbor, sx, sy, tileSizePx, side);
+    }
+  }
+
+  // 3. Diagonal corner dither where only the corner neighbor has higher priority
+  const diagCorners: {
+    diag?: TileId;
+    vAdj: TileId;
+    hAdj: TileId;
+    vSide: 'up' | 'down';
+    hSide: 'left' | 'right';
+  }[] = [
+    { diag: n.upLeft, vAdj: n.up, hAdj: n.left, vSide: 'up', hSide: 'left' },
+    { diag: n.upRight, vAdj: n.up, hAdj: n.right, vSide: 'up', hSide: 'right' },
+    { diag: n.downLeft, vAdj: n.down, hAdj: n.left, vSide: 'down', hSide: 'left' },
+    { diag: n.downRight, vAdj: n.down, hAdj: n.right, vSide: 'down', hSide: 'right' },
+  ];
+  for (const c of diagCorners) {
+    if (!c.diag || c.diag === tileId) continue;
+    if (
+      c.vAdj !== c.diag &&
+      c.hAdj !== c.diag &&
+      TILE_LAYER_PRIORITY[c.diag] > selfPriority
+    ) {
+      const cMask = getDitheredCornerMask(c.vSide, c.hSide);
+      if (cMask) {
+        drawMaskedNeighbor(
+          ctx,
+          c.diag,
+          cMask,
+          `corner:${c.diag}:${c.vSide}:${c.hSide}`,
+          sx,
+          sy,
+          tileSizePx
+        );
+      }
     }
   }
 }
