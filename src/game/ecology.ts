@@ -105,7 +105,7 @@ function canAnimalStep(
   const meta = getEntityMeta(ent);
   if (meta.canFly || ent.bossId === 'apex_hunter') return true;
   const entKey = ent.isBoss && ent.bossId ? ent.bossId : ent.kind;
-  const hb = getHitbox(entKey);
+  const hb = getHitbox(entKey, ent.facing);
   const minTx = Math.floor(nx + hb.offsetX - hb.halfW);
   const maxTx = Math.floor(nx + hb.offsetX + hb.halfW);
   const minTy = Math.floor(ny + hb.offsetY - hb.halfH);

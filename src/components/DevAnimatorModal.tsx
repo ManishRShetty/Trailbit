@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CRITTER_CATALOG, getCritterStats, STRUCTURE_CATALOG } from '@/game/biomes';
 import { BOSS_CATALOG } from '@/game/bosses';
 import {
+  getAllHitboxOverrides,
   getHitbox,
   HitboxRect,
   resetHitbox,
@@ -145,7 +146,11 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
   const [showShadow, setShowShadow] = useState(true);
   const [dayPhase, setDayPhase] = useState(0.35);
   const [showHitbox, setShowHitbox] = useState(true);
-  const [hitbox, setHitboxState] = useState<HitboxRect>(() => getHitbox('tiger'));
+  const [hitboxFacing, setHitboxFacing] = useState<'down' | 'left' | 'right' | 'up'>('down');
+  const [hitbox, setHitboxState] = useState<HitboxRect>(() =>
+    getHitbox('tiger', 'down')
+  );
+  const [copiedHitboxes, setCopiedHitboxes] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simTimeRef = useRef(0);
@@ -159,17 +164,43 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 
   const handleSelectKind = (kind: DevInspectKind) => {
     setSelectedKind(kind);
-    setHitboxState(getHitbox(kind));
+    const entry = catalog.find((c) => c.kind === kind);
+    const isStatic = entry?.category === 'prop' || entry?.category === 'structure';
+    setHitboxState(getHitbox(kind, isStatic ? undefined : hitboxFacing));
+  };
+
+  const handleSelectHitboxFacing = (dir: 'down' | 'left' | 'right' | 'up') => {
+    setHitboxFacing(dir);
+    setFacing(dir);
+    setHitboxState(getHitbox(selectedKind, isPropOrStruct ? undefined : dir));
   };
 
   const updateHitboxField = (field: keyof HitboxRect, val: number) => {
     const next = { ...hitbox, [field]: Number(val.toFixed(2)) };
     setHitboxState(next);
-    setHitbox(selectedKind, next);
+    setHitbox(selectedKind, next, isPropOrStruct ? undefined : hitboxFacing);
   };
 
   const handleResetHitbox = () => {
-    setHitboxState(resetHitbox(selectedKind));
+    setHitboxState(resetHitbox(selectedKind, isPropOrStruct ? undefined : hitboxFacing));
+  };
+
+  const handleCopyHitboxCode = async () => {
+    const all = getAllHitboxOverrides();
+    const lines = Object.entries(all).map(
+      ([k, r]) =>
+        `  '${k}': { offsetX: ${r.offsetX}, offsetY: ${r.offsetY}, halfW: ${r.halfW}, halfH: ${r.halfH} },`
+    );
+    const snippet = lines.length
+      ? lines.join('\n')
+      : `  '${selectedKind}${isPropOrStruct ? '' : `:${hitboxFacing}`}': { offsetX: ${hitbox.offsetX}, offsetY: ${hitbox.offsetY}, halfW: ${hitbox.halfW}, halfH: ${hitbox.halfH} },`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCopiedHitboxes(true);
+      setTimeout(() => setCopiedHitboxes(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
   const filteredCatalog = useMemo(() => {
@@ -283,19 +314,23 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
       ctx: CanvasRenderingContext2D,
       px: number,
       py: number,
-      tilePx: number
+      tilePx: number,
+      hb: HitboxRect,
+      isSelectedDir: boolean
     ) => {
-      const cx = px + (0.5 + hitbox.offsetX) * tilePx;
-      const cy = py + (0.5 + hitbox.offsetY) * tilePx;
-      const hw = hitbox.halfW * tilePx;
-      const hh = hitbox.halfH * tilePx;
+      const cx = px + (0.5 + hb.offsetX) * tilePx;
+      const cy = py + (0.5 + hb.offsetY) * tilePx;
+      const hw = hb.halfW * tilePx;
+      const hh = hb.halfH * tilePx;
       ctx.save();
-      ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+      ctx.fillStyle = isSelectedDir
+        ? 'rgba(34, 197, 94, 0.25)'
+        : 'rgba(56, 189, 248, 0.16)';
       ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
-      ctx.strokeStyle = '#4ade80';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isSelectedDir ? '#4ade80' : '#38bdf8';
+      ctx.lineWidth = isSelectedDir ? 2 : 1.5;
       ctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2);
-      ctx.fillStyle = '#4ade80';
+      ctx.fillStyle = isSelectedDir ? '#4ade80' : '#38bdf8';
       ctx.beginPath();
       ctx.arc(cx, cy, 3, 0, Math.PI * 2);
       ctx.fill();
@@ -397,7 +432,19 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
             }
 
             if (showHitbox) {
-              drawHitboxOverlay(ctx, px, py, tilePx);
+              const dirHb = isPropOrStruct
+                ? hitbox
+                : dir === hitboxFacing
+                ? hitbox
+                : getHitbox(selectedKind, dir);
+              drawHitboxOverlay(
+                ctx,
+                px,
+                py,
+                tilePx,
+                dirHb,
+                isPropOrStruct || dir === hitboxFacing
+              );
             }
 
             // Direction / Kind label below box
@@ -436,6 +483,7 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
     dayPhase,
     showHitbox,
     hitbox,
+    hitboxFacing,
   ]);
 
   if (!open) return null;
@@ -706,17 +754,47 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 
             {/* Live Hitbox Editor */}
             <div className="rounded-xl border border-emerald-500/25 bg-slate-800/40 px-3 py-2 text-xs">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="font-bold text-emerald-300">
-                  Custom Hitbox ({selectedKind}) — Saves Live to Game
-                </span>
-                <button
-                  type="button"
-                  onClick={handleResetHitbox}
-                  className="rounded-lg bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-600"
-                >
-                  Reset Default
-                </button>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-emerald-300">
+                    Custom Hitbox ({selectedKind}
+                    {!isPropOrStruct ? `:${hitboxFacing}` : ''})
+                  </span>
+                  {!isPropOrStruct && (
+                    <div className="flex items-center gap-1">
+                      {DIRECTIONS.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => handleSelectHitboxFacing(d)}
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            hitboxFacing === d
+                              ? 'bg-emerald-500 text-slate-950'
+                              : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyHitboxCode}
+                    className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
+                  >
+                    {copiedHitboxes ? 'Copied!' : 'Copy Code'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetHitbox}
+                    className="rounded-lg bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-600"
+                  >
+                    Reset Default
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {(

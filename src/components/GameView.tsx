@@ -1017,7 +1017,7 @@ export function GameView() {
     const canWalkTo = (wx: number, wy: number): boolean => {
       const gen = worldRef.current;
       if (!gen) return true;
-      const pHb = getHitbox('player');
+      const pHb = getHitbox('player', playerRef.current.facing);
       const minTx = Math.floor(wx + pHb.offsetX - pHb.halfW);
       const maxTx = Math.floor(wx + pHb.offsetX + pHb.halfW);
       const minTy = Math.floor(wy + pHb.offsetY - pHb.halfH);
@@ -1048,7 +1048,7 @@ export function GameView() {
                 : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
             if (canFly) continue;
             const entKey = ent.isBoss && ent.bossId ? ent.bossId : ent.kind;
-            const entHb = getHitbox(entKey);
+            const entHb = getHitbox(entKey, ent.facing);
             if (boxesOverlap(wx, wy, pHb, ent.x, ent.y, entHb)) {
               const curDist = Math.hypot(
                 playerRef.current.x - ent.x,

@@ -55,30 +55,54 @@ function saveOverrides(map: Record<string, HitboxRect>): void {
   }
 }
 
-export function getDefaultHitbox(key: string): HitboxRect {
+export type HitboxFacing = 'up' | 'down' | 'left' | 'right';
+
+export function getDefaultHitbox(key: string, facing?: HitboxFacing): HitboxRect {
   if (DEFAULT_HITBOXES[key]) return { ...DEFAULT_HITBOXES[key] };
+  const isSide = facing === 'left' || facing === 'right';
   if (key in BOSS_CATALOG) {
-    return { offsetX: 0, offsetY: 0.06, halfW: 0.36, halfH: 0.32 };
+    return isSide
+      ? { offsetX: 0, offsetY: 0.08, halfW: 0.42, halfH: 0.26 }
+      : { offsetX: 0, offsetY: 0.06, halfW: 0.3, halfH: 0.34 };
   }
-  return { offsetX: 0, offsetY: 0.04, halfW: 0.26, halfH: 0.24 };
+  return isSide
+    ? { offsetX: 0, offsetY: 0.06, halfW: 0.34, halfH: 0.22 }
+    : { offsetX: 0, offsetY: 0.04, halfW: 0.24, halfH: 0.28 };
 }
 
-export function getHitbox(key: string): HitboxRect {
+function makeHitboxKey(key: string, facing?: HitboxFacing): string {
+  return facing ? `${key}:${facing}` : key;
+}
+
+export function getHitbox(key: string, facing?: HitboxFacing): HitboxRect {
   const overrides = loadOverrides();
+  if (facing) {
+    const dirKey = makeHitboxKey(key, facing);
+    if (overrides[dirKey]) return overrides[dirKey];
+  }
   if (overrides[key]) return overrides[key];
-  return getDefaultHitbox(key);
+  return getDefaultHitbox(key, facing);
 }
 
-export function setHitbox(key: string, rect: HitboxRect): void {
-  const map = { ...loadOverrides(), [key]: rect };
+export function setHitbox(
+  key: string,
+  rect: HitboxRect,
+  facing?: HitboxFacing
+): void {
+  const storageKey = makeHitboxKey(key, facing);
+  const map = { ...loadOverrides(), [storageKey]: rect };
   saveOverrides(map);
 }
 
-export function resetHitbox(key: string): HitboxRect {
+export function resetHitbox(key: string, facing?: HitboxFacing): HitboxRect {
   const map = { ...loadOverrides() };
-  delete map[key];
+  delete map[makeHitboxKey(key, facing)];
   saveOverrides(map);
-  return getDefaultHitbox(key);
+  return getDefaultHitbox(key, facing);
+}
+
+export function getAllHitboxOverrides(): Record<string, HitboxRect> {
+  return { ...loadOverrides() };
 }
 
 export function boxesOverlap(
