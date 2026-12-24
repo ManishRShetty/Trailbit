@@ -26,16 +26,29 @@ function updateFacing(ent: WorldEntity, dx: number, dy: number): void {
 }
 
 function getEntityMeta(ent: WorldEntity) {
-  if (ent.isVillager) {
+  if (ent.isTribe) {
     return {
-      speed: 1.0,
-      chaseSpeed: 1.2,
+      speed: 1.4,
+      chaseSpeed: 3.0,
       canSwim: false,
       canFly: false,
-      hunts: [] as CritterId[],
+      hunts: ['deer', 'boar', 'bunny'] as CritterId[],
+      ambushPredator: false,
+      hostileInSurvival: true,
+      attackDamage: 14,
+    };
+  }
+  if (ent.isVillager) {
+    const isHunter = ent.villagerRole === 'Hunter';
+    return {
+      speed: 1.0,
+      chaseSpeed: isHunter ? 2.6 : 1.8,
+      canSwim: false,
+      canFly: false,
+      hunts: isHunter ? (['deer', 'boar', 'bunny'] as CritterId[]) : ([] as CritterId[]),
       ambushPredator: false,
       hostileInSurvival: false,
-      attackDamage: 0,
+      attackDamage: isHunter ? 12 : 8,
     };
   }
   if (ent.isBoss && ent.bossId) {
@@ -54,6 +67,7 @@ function getEntityMeta(ent: WorldEntity) {
   const cId = ent.kind as CritterId;
   const def = CRITTER_CATALOG[cId];
   const stats = getCritterStats(cId);
+  const isTribeBeast = ent.faction === 'tribe';
   return {
     speed: def.speed,
     chaseSpeed: def.chaseSpeed,
@@ -61,8 +75,10 @@ function getEntityMeta(ent: WorldEntity) {
     canFly: Boolean(def.canFly),
     hunts: def.hunts,
     ambushPredator: Boolean(def.ambushPredator),
-    hostileInSurvival: stats.hostileInSurvival,
-    attackDamage: stats.attackDamage,
+    hostileInSurvival: isTribeBeast ? true : stats.hostileInSurvival,
+    attackDamage: isTribeBeast
+      ? Math.max(14, stats.attackDamage)
+      : stats.attackDamage,
   };
 }
 
@@ -263,10 +279,97 @@ export function updateEcosystem(
       }
     }
 
+    // 1b. Faction Rivalry: Tribe attacks Villagers; Villagers defend against Tribe
+    if (ent.faction === 'tribe') {
+      let rival: WorldEntity | null = null;
+      let rivalDist = 9.0;
+      for (const other of entities) {
+        if (!other.alive || other.faction !== 'village' || !other.isVillager) continue;
+        const d = Math.hypot(other.x - ent.x, other.y - ent.y);
+        if (d < rivalDist) {
+          rivalDist = d;
+          rival = other;
+        }
+      }
+      if (rival) {
+        ent.state = 'chase';
+        const dx = rival.x - ent.x;
+        const dy = rival.y - ent.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < 0.95) {
+          if (ent.attackCooldown <= 0) {
+            const dmg = Math.max(10, stats.attackDamage);
+            rival.hp = Math.max(0, rival.hp - dmg);
+            ent.attackCooldown = 1.0;
+            if (rival.hp <= 0) {
+              rival.alive = false;
+              rival.respawnTimer = 45;
+              ctx.onEvent?.({
+                text: `${ent.name} defeated ${rival.name}!`,
+                x: ent.x,
+                y: ent.y,
+              });
+            }
+          }
+        } else {
+          updateFacing(ent, dx, dy);
+          const nx = ent.x + (dx / dist) * def.chaseSpeed * dt;
+          const ny = ent.y + (dy / dist) * def.chaseSpeed * dt;
+          if (canAnimalStep(gen, ent, nx, ny)) {
+            ent.x = nx;
+            ent.y = ny;
+          }
+        }
+        continue;
+      }
+    } else if (ent.isVillager && ent.faction === 'village') {
+      let threat: WorldEntity | null = null;
+      let threatDist = 8.0;
+      for (const other of entities) {
+        if (!other.alive || other.faction !== 'tribe') continue;
+        const d = Math.hypot(other.x - ent.x, other.y - ent.y);
+        if (d < threatDist) {
+          threatDist = d;
+          threat = other;
+        }
+      }
+      if (threat) {
+        ent.state = 'chase';
+        const dx = threat.x - ent.x;
+        const dy = threat.y - ent.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < 0.95) {
+          if (ent.attackCooldown <= 0) {
+            const dmg = Math.max(8, stats.attackDamage);
+            threat.hp = Math.max(0, threat.hp - dmg);
+            ent.attackCooldown = 1.1;
+            if (threat.hp <= 0) {
+              threat.alive = false;
+              threat.respawnTimer = 45;
+              ctx.onEvent?.({
+                text: `${ent.name} defended the village from ${threat.name}!`,
+                x: ent.x,
+                y: ent.y,
+              });
+            }
+          }
+        } else {
+          updateFacing(ent, dx, dy);
+          const nx = ent.x + (dx / dist) * def.chaseSpeed * dt;
+          const ny = ent.y + (dy / dist) * def.chaseSpeed * dt;
+          if (canAnimalStep(gen, ent, nx, ny)) {
+            ent.x = nx;
+            ent.y = ny;
+          }
+        }
+        continue;
+      }
+    }
+
     // 2. Check if a predator that hunts this animal is nearby -> FLEE
     let nearestPredator: WorldEntity | null = null;
     let nearestPredDist = 5.5;
-    if (!ent.isBoss && !ent.isVillager) {
+    if (!ent.isBoss && !ent.isVillager && !ent.isTribe) {
       for (const other of entities) {
         if (!other.alive || other.tamed || other.id === ent.id || other.isBoss) continue;
         const otherMeta = getEntityMeta(other);
@@ -306,7 +409,7 @@ export function updateEcosystem(
       let nearestPreyDist = 7.5;
 
       for (const other of entities) {
-        if (!other.alive || other.tamed || other.isBoss || other.isVillager || other.id === ent.id) continue;
+        if (!other.alive || other.tamed || other.isBoss || other.isVillager || other.faction || other.id === ent.id) continue;
         if (!def.hunts.includes(other.kind as CritterId)) continue;
         const d = Math.hypot(other.x - ent.x, other.y - ent.y);
         if (d < nearestPreyDist) {

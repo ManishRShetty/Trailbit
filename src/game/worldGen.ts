@@ -263,6 +263,14 @@ export class InfiniteWorldGenerator {
           line: 'Gathering wild mushrooms and berries for the village.',
         },
         {
+          role: 'Shepherd',
+          line: 'Rearing our village sheep! Keep those rival tribe hunters away.',
+        },
+        {
+          role: 'Hunter',
+          line: 'Watching the borders—the wild tribes have been restless lately.',
+        },
+        {
           role: 'Baker',
           line: 'Fresh bread is warming by the village campfire!',
         },
@@ -299,14 +307,156 @@ export class InfiniteWorldGenerator {
           tamed: false,
           attackCooldown: 0,
           isVillager: true,
+          faction: 'village',
           villagerRole: job.role,
           villagerLine: job.line,
         });
       }
+
+      // Spawn 2 village sheep reared near the plaza
+      const sheepStats = getCritterStats('sheep');
+      for (const [sxSpot, sySpot] of [
+        [10, 7],
+        [10, 10],
+      ]) {
+        const st = tiles[sySpot * CHUNK_SIZE + sxSpot];
+        if (st && !st.solid && st.biome !== 'ocean') {
+          entities.push({
+            id: `${key}:village_sheep:${sxSpot}`,
+            kind: 'sheep',
+            name: 'Village Sheep',
+            x: st.x + 0.5,
+            y: st.y + 0.5,
+            homeX: st.x + 0.5,
+            homeY: st.y + 0.5,
+            vx: 0,
+            vy: 0,
+            facing: 'down',
+            state: 'idle',
+            stateTimer: 0.8 + chunkRng() * 1.5,
+            alive: true,
+            respawnTimer: 0,
+            hp: sheepStats.maxHp,
+            maxHp: sheepStats.maxHp,
+            friendship: 0,
+            tamed: false,
+            attackCooldown: 0,
+            faction: 'village',
+          });
+        }
+      }
+    }
+
+    // ~4.5% chance per non-origin dry chunk to spawn a Territorial Tribe Camp
+    const distFromOriginChunks = Math.hypot(cx, cy);
+    const isTribeCamp =
+      !isVillage &&
+      distFromOriginChunks >= 1.2 &&
+      centerTile.biome !== 'ocean' &&
+      chunkRng() < 0.045;
+
+    if (isTribeCamp) {
+      for (let ty = 6; ty <= 10; ty++) {
+        for (let tx = 6; tx <= 10; tx++) {
+          const tt = tiles[ty * CHUNK_SIZE + tx];
+          if (tt && tt.biome !== 'ocean') {
+            tt.prop = null;
+            tt.solid = false;
+          }
+        }
+      }
+      centerTile.structure = 'campfire';
+      centerTile.solid = false;
+
+      const isGuardianTribe = chunkRng() < 0.4;
+      let tribeName = 'Wild Tribe';
+      let guardianKind: CritterId | 'dune_lion' | null = null;
+      if (centerTile.biome === 'desert') {
+        tribeName = isGuardianTribe ? 'Lion Tribe' : 'Dune Tribe';
+        guardianKind = isGuardianTribe ? 'dune_lion' : null;
+      } else if (centerTile.biome === 'forest') {
+        tribeName = isGuardianTribe ? 'Tiger Tribe' : 'Forest Tribe';
+        guardianKind = isGuardianTribe ? 'tiger' : null;
+      } else if (centerTile.biome === 'snowy_woods') {
+        tribeName = isGuardianTribe ? 'Wolf Tribe' : 'Frost Tribe';
+        guardianKind = isGuardianTribe ? 'wolf' : null;
+      } else if (centerTile.biome === 'meadow') {
+        tribeName = isGuardianTribe ? 'Eagle Tribe' : 'Plains Tribe';
+        guardianKind = isGuardianTribe ? 'eagle' : null;
+      } else {
+        tribeName = 'Coast Tribe';
+      }
+
+      // 2-3 Tribe Warriors
+      for (const [wxSpot, wySpot] of [
+        [7, 7],
+        [9, 8],
+        [8, 10],
+      ]) {
+        const wt = tiles[wySpot * CHUNK_SIZE + wxSpot];
+        if (!wt || wt.solid || wt.biome === 'ocean') continue;
+        entities.push({
+          id: `${key}:tribe:${wxSpot}:${wySpot}`,
+          kind: 'player',
+          name: `${tribeName} Warrior`,
+          x: wt.x + 0.5,
+          y: wt.y + 0.5,
+          homeX: wt.x + 0.5,
+          homeY: wt.y + 0.5,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'idle',
+          stateTimer: 0.6 + chunkRng() * 1.2,
+          alive: true,
+          respawnTimer: 0,
+          hp: 75,
+          maxHp: 75,
+          friendship: 0,
+          tamed: false,
+          attackCooldown: 0,
+          isTribe: true,
+          faction: 'tribe',
+          villagerRole: tribeName,
+          villagerLine: `Leave ${tribeName} territory immediately, outsider!`,
+        });
+      }
+
+      // Rare Guardian Tribe brings a tamed guardian beast!
+      if (guardianKind) {
+        const gt = tiles[7 * CHUNK_SIZE + 9];
+        if (gt && !gt.solid) {
+          const isLion = guardianKind === 'dune_lion';
+          const gHp = isLion ? 120 : getCritterStats(guardianKind).maxHp;
+          entities.push({
+            id: `${key}:tribe_guardian`,
+            kind: guardianKind,
+            name: `${tribeName} Guardian`,
+            x: gt.x + 0.5,
+            y: gt.y + 0.5,
+            homeX: gt.x + 0.5,
+            homeY: gt.y + 0.5,
+            vx: 0,
+            vy: 0,
+            facing: 'down',
+            state: 'idle',
+            stateTimer: 0.8,
+            alive: true,
+            respawnTimer: 0,
+            hp: gHp,
+            maxHp: gHp,
+            friendship: 0,
+            tamed: false,
+            attackCooldown: 0,
+            faction: 'tribe',
+            villagerRole: `${tribeName} Beast`,
+          });
+        }
+      }
     }
 
     // ~24% chance per chunk to place a standalone cozy structure on dry land
-    if (!isVillage && chunkRng() < 0.24) {
+    if (!isVillage && !isTribeCamp && chunkRng() < 0.24) {
       const lx = 3 + Math.floor(chunkRng() * (CHUNK_SIZE - 6));
       const ly = 3 + Math.floor(chunkRng() * (CHUNK_SIZE - 6));
       const center = tiles[ly * CHUNK_SIZE + lx];
@@ -336,8 +486,7 @@ export class InfiniteWorldGenerator {
     }
 
     // ~6% chance per non-origin chunk to spawn a Biome Boss Lair
-    const distFromOriginChunks = Math.hypot(cx, cy);
-    if (!isVillage && distFromOriginChunks >= 1.5 && chunkRng() < 0.06) {
+    if (!isVillage && !isTribeCamp && distFromOriginChunks >= 1.5 && chunkRng() < 0.06) {
       const lx = Math.floor(CHUNK_SIZE / 2);
       const ly = Math.floor(CHUNK_SIZE / 2);
       const center = tiles[ly * CHUNK_SIZE + lx];

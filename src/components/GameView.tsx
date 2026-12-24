@@ -656,7 +656,13 @@ export function GameView() {
             return;
           }
 
-          closest.respawnTimer = 25;
+          closest.respawnTimer = closest.isTribe ? 45 : 25;
+          if (closest.isTribe) {
+            meatRef.current += 2;
+            setMeatCount(meatRef.current);
+            showToast(`Defeated ${closest.name} (+2 Meat)!`);
+            return;
+          }
           if (closest.kind === 'sheep') {
             hasHuntedSheepRef.current = true;
           }
@@ -767,6 +773,10 @@ export function GameView() {
       const ent = target.entity;
       if (ent.isVillager) {
         showToast(`${ent.villagerRole || 'Villager'}: "${ent.villagerLine || 'Hello, traveler!'}"`);
+        return;
+      }
+      if (ent.isTribe) {
+        showToast(`${ent.villagerRole || 'Tribe'}: "${ent.villagerLine || 'Leave our territory, outsider!'}"`);
         return;
       }
       if (ent.isBoss && ent.bossId) {

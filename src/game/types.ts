@@ -126,6 +126,8 @@ export interface WorldEntity {
   isBoss?: boolean;
   bossId?: BossId;
   isVillager?: boolean;
+  isTribe?: boolean;
+  faction?: 'village' | 'tribe';
   villagerRole?: string;
   villagerLine?: string;
   specialCooldown?: number;

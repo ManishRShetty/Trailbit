@@ -857,8 +857,8 @@ export function drawAnimalOverlays(
     topY -= 7;
   }
 
-  // Villager job badge
-  if (ent.isVillager && ent.villagerRole) {
+  // Villager / Tribe / Tribe Beast badge
+  if ((ent.isVillager || ent.isTribe || ent.faction === 'tribe') && ent.villagerRole) {
     ctx.save();
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
@@ -867,7 +867,11 @@ export function drawAnimalOverlays(
     const text = ent.villagerRole;
     const tw = ctx.measureText(text).width + 8;
     ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
-    ctx.fillStyle = '#86efac';
+    ctx.fillStyle = ent.isTribe
+      ? '#f87171'
+      : ent.faction === 'tribe'
+      ? '#fbbf24'
+      : '#86efac';
     ctx.fillText(text, cx, topY - 1);
     ctx.restore();
     return;
@@ -1072,8 +1076,8 @@ export function drawEntitySprite(
   timeSec: number,
   showLabels = true
 ): void {
-  if (ent.isVillager) {
-    const isMoving = ent.state === 'wander';
+  if (ent.isVillager || ent.isTribe) {
+    const isMoving = ent.state === 'wander' || ent.state === 'chase' || ent.state === 'attack_player';
     drawPlayerSprite(
       ctx,
       px,
