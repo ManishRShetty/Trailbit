@@ -582,6 +582,153 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
 
 const imageCache = new Map<string, HTMLImageElement>();
 
+interface SmartCellRect {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+}
+
+interface SmartGridData {
+  cells: SmartCellRect[][];
+  maxW: number;
+  maxH: number;
+}
+
+const smartGridCache = new Map<string, SmartGridData>();
+
+function findValleySplits(
+  counts: Uint32Array,
+  total: number,
+  parts: number
+): number[] {
+  const splits = [0];
+  for (let i = 1; i < parts; i++) {
+    const expected = (i * total) / parts;
+    const win = Math.max(4, Math.floor((total / parts) * 0.38));
+    const lo = Math.max(splits[i - 1] + 4, Math.floor(expected - win));
+    const hi = Math.min(total - (parts - i) * 4, Math.ceil(expected + win));
+
+    let minVal = Infinity;
+    for (let p = lo; p <= hi; p++) {
+      if (counts[p] < minVal) minVal = counts[p];
+    }
+
+    // Pick the midpoint of the minimum-alpha gap closest to expected
+    let bestPos = Math.round(expected);
+    let bestDist = Infinity;
+    let runStart = -1;
+    for (let p = lo; p <= hi + 1; p++) {
+      const isMin = p <= hi && counts[p] === minVal;
+      if (isMin && runStart === -1) {
+        runStart = p;
+      } else if (!isMin && runStart !== -1) {
+        const mid = Math.round((runStart + (p - 1)) / 2);
+        const dist = Math.abs(mid - expected);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPos = mid;
+        }
+        runStart = -1;
+      }
+    }
+    splits.push(bestPos);
+  }
+  splits.push(total);
+  return splits;
+}
+
+function getSmartGrid(
+  img: HTMLImageElement,
+  cols: number,
+  rows: number
+): SmartGridData | null {
+  const key = `${img.src}:${cols}x${rows}`;
+  const cached = smartGridCache.get(key);
+  if (cached) return cached;
+
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) return null;
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.drawImage(img, 0, 0);
+  const data = octx.getImageData(0, 0, w, h).data;
+
+  // 1. Find horizontal row splits
+  const rowCounts = new Uint32Array(h);
+  for (let y = 0; y < h; y++) {
+    let cnt = 0;
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (data[rowOff + x * 4 + 3] > 16) cnt++;
+    }
+    rowCounts[y] = cnt;
+  }
+  const ySplits = findValleySplits(rowCounts, h, rows);
+
+  // 2. For each row, find vertical column splits & tight sprite bounds
+  const cells: SmartCellRect[][] = [];
+  let maxW = 1;
+  let maxH = 1;
+
+  for (let r = 0; r < rows; r++) {
+    const y0 = ySplits[r];
+    const y1 = ySplits[r + 1];
+    const colCounts = new Uint32Array(w);
+    for (let x = 0; x < w; x++) {
+      let cnt = 0;
+      for (let y = y0; y < y1; y++) {
+        if (data[(y * w + x) * 4 + 3] > 16) cnt++;
+      }
+      colCounts[x] = cnt;
+    }
+    const xSplits = findValleySplits(colCounts, w, cols);
+
+    const rowCells: SmartCellRect[] = [];
+    for (let c = 0; c < cols; c++) {
+      const x0 = xSplits[c];
+      const x1 = xSplits[c + 1];
+      let minX = x1;
+      let minY = y1;
+      let maxX = x0 - 1;
+      let maxY = y0 - 1;
+
+      for (let y = y0; y < y1; y++) {
+        const rowOff = y * w * 4;
+        for (let x = x0; x < x1; x++) {
+          if (data[rowOff + x * 4 + 3] > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX >= minX && maxY >= minY) {
+        const sw = maxX - minX + 1;
+        const sh = maxY - minY + 1;
+        if (sw > maxW) maxW = sw;
+        if (sh > maxH) maxH = sh;
+        rowCells.push({ sx: minX, sy: minY, sw, sh });
+      } else {
+        rowCells.push({ sx: x0, sy: y0, sw: 0, sh: 0 });
+      }
+    }
+    cells.push(rowCells);
+  }
+
+  const result: SmartGridData = { cells, maxW, maxH };
+  smartGridCache.set(key, result);
+  return result;
+}
+
 function getOrLoadImage(src: string): HTMLImageElement | null {
   if (typeof window === 'undefined') return null;
   let img = imageCache.get(src);
@@ -1289,16 +1436,30 @@ export function drawEntitySprite(
         col = isMoving ? Math.floor(timeSec * 8) % 4 : 0;
       }
 
-      const sx = col * frameW;
-      const sy = row * frameH;
+      const smartGrid =
+        sheetCfg.layout === 'grid_6x5' || sheetCfg.layout === 'grid_8x5'
+          ? getSmartGrid(img, sheetCfg.cols, sheetCfg.rows)
+          : null;
+      const cell = smartGrid?.cells[row]?.[col];
 
       ctx.save();
-      if (flipX) {
-        ctx.translate(drawX + drawSize, drawY);
-        ctx.scale(-1, 1);
-        ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
+      if (cell && smartGrid && cell.sw > 0 && cell.sh > 0) {
+        const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
+        const dw = Math.round(cell.sw * fitScale);
+        const dh = Math.round(cell.sh * fitScale);
+        const dx = Math.round(drawX + (drawSize - dw) / 2);
+        const dy = Math.round(drawY + drawSize - dh);
+        ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
       } else {
-        ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
+        const sx = col * frameW;
+        const sy = row * frameH;
+        if (flipX) {
+          ctx.translate(drawX + drawSize, drawY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, drawSize, drawSize);
+        } else {
+          ctx.drawImage(img, sx, sy, frameW, frameH, drawX, drawY, drawSize, drawSize);
+        }
       }
       ctx.restore();
     }
