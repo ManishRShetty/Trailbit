@@ -1142,45 +1142,57 @@ const TILE_LAYER_PRIORITY: Record<TileId, number> = {
 
 const ditherEdgeCache = new Map<string, HTMLCanvasElement>();
 
-function getDitheredMask(side: 'up' | 'down' | 'left' | 'right'): HTMLCanvasElement {
+function getDitheredMask(
+  side: 'up' | 'down' | 'left' | 'right'
+): HTMLCanvasElement | null {
   const key = `mask:${side}`;
   const existing = ditherEdgeCache.get(key);
   if (existing) return existing;
 
-  const size = 16;
+  const maskImg = getOrLoadImage('/sprites/transition_mask.png');
+  if (!maskImg) return null;
+
+  const size = 64;
   const off = document.createElement('canvas');
   off.width = size;
   off.height = size;
   const octx = off.getContext('2d');
-  if (octx) {
-    for (let gy = 0; gy < size; gy++) {
-      for (let gx = 0; gx < size; gx++) {
-        let d = 0;
-        if (side === 'up') d = gy / (size - 1);
-        else if (side === 'down') d = (size - 1 - gy) / (size - 1);
-        else if (side === 'left') d = gx / (size - 1);
-        else d = (size - 1 - gx) / (size - 1);
+  if (!octx) return null;
 
-        if (d > 0.48) continue;
-
-        const h = ((gx * 73856093) ^ (gy * 19349663) ^ 0x9e3779b9) >>> 0;
-        const r = (h % 1000) / 1000;
-        let alpha = 0;
-        if (d <= 0.07) {
-          alpha = 1;
-        } else {
-          const p = Math.max(0, 1 - (d - 0.07) / 0.41);
-          if (r < p * p * 1.15) {
-            alpha = 0.72 + 0.28 * (((h >> 8) % 10) / 10);
-          }
-        }
-        if (alpha > 0) {
-          octx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-          octx.fillRect(gx, gy, 1, 1);
-        }
-      }
-    }
+  // In transition_mask.png, white is at the bottom and black is at the top.
+  // Rotate/flip so the white (opaque) edge always sits on the shared border (`side`).
+  octx.save();
+  octx.imageSmoothingEnabled = false;
+  if (side === 'down') {
+    octx.drawImage(maskImg, 0, 0, size, size);
+  } else if (side === 'up') {
+    octx.translate(0, size);
+    octx.scale(1, -1);
+    octx.drawImage(maskImg, 0, 0, size, size);
+  } else if (side === 'right') {
+    octx.translate(size / 2, size / 2);
+    octx.rotate(-Math.PI / 2);
+    octx.drawImage(maskImg, -size / 2, -size / 2, size, size);
+  } else {
+    octx.translate(size / 2, size / 2);
+    octx.rotate(Math.PI / 2);
+    octx.drawImage(maskImg, -size / 2, -size / 2, size, size);
   }
+  octx.restore();
+
+  // Convert grayscale luminance (black=transparent, white=opaque) into alpha channel
+  const imgData = octx.getImageData(0, 0, size, size);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    // Keep crisp threshold/alpha from user's mask texture
+    d[i] = 255;
+    d[i + 1] = 255;
+    d[i + 2] = 255;
+    d[i + 3] = lum < 24 ? 0 : lum;
+  }
+  octx.putImageData(imgData, 0, 0);
+
   ditherEdgeCache.set(key, off);
   return off;
 }
@@ -1197,6 +1209,8 @@ function drawTexturedDitherEdge(
   if (!desc?.sheet) return;
   const img = getOrLoadImage(desc.sheet.src);
   if (!img) return;
+  const mask = getDitheredMask(side);
+  if (!mask) return;
 
   const cacheKey = `edge:${neighborTile}:${side}`;
   let masked = ditherEdgeCache.get(cacheKey);
@@ -1226,7 +1240,7 @@ function drawTexturedDitherEdge(
     octx.imageSmoothingEnabled = false;
     octx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, 64, 64);
     octx.globalCompositeOperation = 'destination-in';
-    octx.drawImage(getDitheredMask(side), 0, 0, 64, 64);
+    octx.drawImage(mask, 0, 0, 64, 64);
 
     ditherEdgeCache.set(cacheKey, out);
     masked = out;
@@ -1258,10 +1272,13 @@ export function drawTileTransitions(
   if (isWaterTile(tileId)) {
     for (const { side, neighbor } of sides) {
       if (!isWaterTile(neighbor)) {
-        ctx.save();
-        ctx.globalAlpha = 0.72;
-        ctx.drawImage(getDitheredMask(side), sx, sy, tileSizePx, tileSizePx);
-        ctx.restore();
+        const mask = getDitheredMask(side);
+        if (mask) {
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          ctx.drawImage(mask, sx, sy, tileSizePx, tileSizePx);
+          ctx.restore();
+        }
       } else if (tileId === 'deep_water' && neighbor === 'water') {
         drawTexturedDitherEdge(ctx, 'water', sx, sy, tileSizePx, side);
       }
