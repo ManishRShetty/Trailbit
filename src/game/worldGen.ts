@@ -147,15 +147,15 @@ export class InfiniteWorldGenerator {
   sampleTileAt(wx: number, wy: number): WorldTile {
     const elevation = fbm2D(wx, wy, this.seedNum + 11, {
       octaves: 4,
-      scale: 0.022,
+      scale: 0.0085,
     });
     const moisture = fbm2D(wx + 500, wy - 500, this.seedNum + 37, {
       octaves: 3,
-      scale: 0.016,
+      scale: 0.0065,
     });
     const temperature = fbm2D(wx - 800, wy + 800, this.seedNum + 73, {
       octaves: 3,
-      scale: 0.014,
+      scale: 0.0055,
     });
     // Smooth low-frequency noise so grass, forest floor, and ice form natural patches
     const detail = fbm2D(wx, wy, this.seedNum + 101, {
@@ -202,8 +202,111 @@ export class InfiniteWorldGenerator {
       (this.seedNum ^ Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) >>> 0
     );
 
-    // ~24% chance per chunk to place a cozy structure on dry land
-    if (chunkRng() < 0.24) {
+    const entities: WorldEntity[] = [];
+
+    // ~5.5% chance per dry chunk to generate a cozy Village with working Villagers
+    const centerTile = tiles[8 * CHUNK_SIZE + 8];
+    const isVillage = centerTile.biome !== 'ocean' && chunkRng() < 0.055;
+    if (isVillage) {
+      // Clear a cozy village plaza with stone paths
+      for (let vy = 4; vy <= 12; vy++) {
+        for (let vx = 4; vx <= 12; vx++) {
+          const vt = tiles[vy * CHUNK_SIZE + vx];
+          if (vt && vt.biome !== 'ocean') {
+            vt.prop = null;
+            vt.solid = false;
+            if (vx === 8 || vy === 8) {
+              vt.tile = 'stone_path';
+            }
+          }
+        }
+      }
+      // Central campfire or well
+      centerTile.structure =
+        centerTile.biome === 'desert' ? 'desert_oasis_well' : 'campfire';
+      centerTile.solid = centerTile.structure !== 'campfire';
+
+      // 2-3 Cozy Cabins around the plaza
+      const cabinSpots = [
+        [5, 5],
+        [11, 5],
+        [5, 11],
+      ];
+      for (let i = 0; i < cabinSpots.length; i++) {
+        if (i === 2 && chunkRng() < 0.4) continue;
+        const [cxSpot, cySpot] = cabinSpots[i];
+        const ct = tiles[cySpot * CHUNK_SIZE + cxSpot];
+        if (ct && ct.biome !== 'ocean') {
+          ct.structure = 'cozy_cabin';
+          ct.solid = true;
+          const porch = tiles[(cySpot + 1) * CHUNK_SIZE + cxSpot];
+          if (porch && porch.biome !== 'ocean') porch.tile = 'stone_path';
+        }
+      }
+
+      // Spawn 3 friendly Villagers doing their daily jobs
+      const villagerJobs = [
+        {
+          role: 'Farmer',
+          line: 'Tending the village soil! Nothing beats fresh meadow air.',
+        },
+        {
+          role: 'Woodcutter',
+          line: 'Chopping timber for the village hearths. Watch out for tigers in the woods!',
+        },
+        {
+          role: 'Blacksmith',
+          line: 'Hammering tools at the anvil! Keep your knife and pickaxe sharp.',
+        },
+        {
+          role: 'Herbalist',
+          line: 'Gathering wild mushrooms and berries for the village.',
+        },
+        {
+          role: 'Baker',
+          line: 'Fresh bread is warming by the village campfire!',
+        },
+      ];
+      const vSpots = [
+        [7, 7],
+        [9, 9],
+        [6, 9],
+      ];
+      for (let i = 0; i < vSpots.length; i++) {
+        const [vx, vy] = vSpots[i];
+        const vt = tiles[vy * CHUNK_SIZE + vx];
+        if (!vt || vt.solid || vt.biome === 'ocean') continue;
+        const job =
+          villagerJobs[Math.floor(chunkRng() * villagerJobs.length)];
+        entities.push({
+          id: `${key}:villager:${i}`,
+          kind: 'player',
+          name: `Villager (${job.role})`,
+          x: vt.x + 0.5,
+          y: vt.y + 0.5,
+          homeX: vt.x + 0.5,
+          homeY: vt.y + 0.5,
+          vx: 0,
+          vy: 0,
+          facing: 'down',
+          state: 'idle',
+          stateTimer: 0.5 + chunkRng() * 1.5,
+          alive: true,
+          respawnTimer: 0,
+          hp: 100,
+          maxHp: 100,
+          friendship: 0,
+          tamed: false,
+          attackCooldown: 0,
+          isVillager: true,
+          villagerRole: job.role,
+          villagerLine: job.line,
+        });
+      }
+    }
+
+    // ~24% chance per chunk to place a standalone cozy structure on dry land
+    if (!isVillage && chunkRng() < 0.24) {
       const lx = 3 + Math.floor(chunkRng() * (CHUNK_SIZE - 6));
       const ly = 3 + Math.floor(chunkRng() * (CHUNK_SIZE - 6));
       const center = tiles[ly * CHUNK_SIZE + lx];
@@ -232,11 +335,9 @@ export class InfiniteWorldGenerator {
       }
     }
 
-    const entities: WorldEntity[] = [];
-
     // ~6% chance per non-origin chunk to spawn a Biome Boss Lair
     const distFromOriginChunks = Math.hypot(cx, cy);
-    if (distFromOriginChunks >= 1.5 && chunkRng() < 0.06) {
+    if (!isVillage && distFromOriginChunks >= 1.5 && chunkRng() < 0.06) {
       const lx = Math.floor(CHUNK_SIZE / 2);
       const ly = Math.floor(CHUNK_SIZE / 2);
       const center = tiles[ly * CHUNK_SIZE + lx];

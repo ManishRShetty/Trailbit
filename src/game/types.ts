@@ -104,7 +104,7 @@ export interface WorldTile {
 
 export interface WorldEntity {
   id: string;
-  kind: CritterId | BossId;
+  kind: CritterId | BossId | 'player';
   name: string;
   x: number;
   y: number;
@@ -125,6 +125,9 @@ export interface WorldEntity {
   attackCooldown: number;
   isBoss?: boolean;
   bossId?: BossId;
+  isVillager?: boolean;
+  villagerRole?: string;
+  villagerLine?: string;
   specialCooldown?: number;
   specialTelegraph?: number;
 }
@@ -162,7 +165,7 @@ export interface DlcPack {
 }
 
 export interface GameSettings {
-  cameraTilePx: 40 | 48 | 56;
+  cameraTilePx: 48 | 64 | 80;
   showLabels: boolean;
   soundEnabled: boolean;
   defaultMode: GameMode;

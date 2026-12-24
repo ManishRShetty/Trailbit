@@ -6,7 +6,7 @@ const SETTINGS_STORAGE_KEY = 'trailbit_settings_v1';
 const DLC_STORAGE_KEY = 'trailbit_dlcs_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  cameraTilePx: 48,
+  cameraTilePx: 64,
   showLabels: true,
   soundEnabled: true,
   defaultMode: 'explorer',
@@ -138,9 +138,9 @@ export function loadSettings(): GameSettings {
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return {
       cameraTilePx:
-        parsed.cameraTilePx === 40 || parsed.cameraTilePx === 56
+        parsed.cameraTilePx === 48 || parsed.cameraTilePx === 80
           ? parsed.cameraTilePx
-          : 48,
+          : 64,
       showLabels:
         typeof parsed.showLabels === 'boolean'
           ? parsed.showLabels

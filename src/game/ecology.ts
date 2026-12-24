@@ -26,6 +26,18 @@ function updateFacing(ent: WorldEntity, dx: number, dy: number): void {
 }
 
 function getEntityMeta(ent: WorldEntity) {
+  if (ent.isVillager) {
+    return {
+      speed: 1.0,
+      chaseSpeed: 1.2,
+      canSwim: false,
+      canFly: false,
+      hunts: [] as CritterId[],
+      ambushPredator: false,
+      hostileInSurvival: false,
+      attackDamage: 0,
+    };
+  }
   if (ent.isBoss && ent.bossId) {
     const b = BOSS_CATALOG[ent.bossId];
     return {
@@ -254,7 +266,7 @@ export function updateEcosystem(
     // 2. Check if a predator that hunts this animal is nearby -> FLEE
     let nearestPredator: WorldEntity | null = null;
     let nearestPredDist = 5.5;
-    if (!ent.isBoss) {
+    if (!ent.isBoss && !ent.isVillager) {
       for (const other of entities) {
         if (!other.alive || other.tamed || other.id === ent.id || other.isBoss) continue;
         const otherMeta = getEntityMeta(other);
@@ -294,7 +306,7 @@ export function updateEcosystem(
       let nearestPreyDist = 7.5;
 
       for (const other of entities) {
-        if (!other.alive || other.tamed || other.isBoss || other.id === ent.id) continue;
+        if (!other.alive || other.tamed || other.isBoss || other.isVillager || other.id === ent.id) continue;
         if (!def.hunts.includes(other.kind as CritterId)) continue;
         const d = Math.hypot(other.x - ent.x, other.y - ent.y);
         if (d < nearestPreyDist) {

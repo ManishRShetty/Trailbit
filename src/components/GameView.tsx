@@ -76,7 +76,7 @@ import { GameLauncher } from './GameLauncher';
 import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 
-const DEFAULT_TILE_PX = 48;
+const DEFAULT_TILE_PX = 64;
 const PLAYER_SPEED = 5.2; // tiles per second
 const SPRINT_MULT = 1.65;
 const SWIM_SHALLOW_MULT = 0.42;
@@ -202,11 +202,6 @@ export function GameView() {
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null);
   const [showLabels, setShowLabels] = useState(true);
   const [nearbyPrompt, setNearbyPrompt] = useState<string | null>(null);
-  const [bossCompass, setBossCompass] = useState<{
-    name: string;
-    dist: number;
-    angleDeg: number;
-  } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -572,7 +567,7 @@ export function GameView() {
       }
 
       for (const ent of candidates) {
-        if (!ent.alive || ent.tamed) continue;
+        if (!ent.alive || ent.tamed || ent.isVillager) continue;
         const d = Math.hypot(
           ent.x - playerRef.current.x,
           ent.y - playerRef.current.y
@@ -770,6 +765,10 @@ export function GameView() {
       showToast(isNew ? `Discovered ${info.name}! ${lore}` : lore);
     } else if (target.type === 'critter' && target.entity) {
       const ent = target.entity;
+      if (ent.isVillager) {
+        showToast(`${ent.villagerRole || 'Villager'}: "${ent.villagerLine || 'Hello, traveler!'}"`);
+        return;
+      }
       if (ent.isBoss && ent.bossId) {
         const bDef = BOSS_CATALOG[ent.bossId];
         showToast(bDef.taunt);
@@ -1542,6 +1541,14 @@ export function GameView() {
             );
             if (d < bestDist) {
               bestDist = d;
+              if (ent.isVillager) {
+                bestTarget = {
+                  type: 'critter',
+                  entity: ent,
+                  label: `Press E / Talk: ${ent.name}`,
+                };
+                continue;
+              }
               if (ent.isBoss) {
                 bestTarget = {
                   type: 'critter',
@@ -1579,31 +1586,7 @@ export function GameView() {
               : null
           );
 
-          // Update Key Compass & Minimap
-          const nearestBoss = gen.findNearestUnclaimedBoss(
-            playerRef.current.x,
-            playerRef.current.y,
-            collectedKeysRef.current,
-            10
-          );
-          if (nearestBoss) {
-            const angleDeg =
-              (Math.atan2(
-                nearestBoss.y - playerRef.current.y,
-                nearestBoss.x - playerRef.current.x
-              ) *
-                180) /
-                Math.PI +
-              90;
-            setBossCompass({
-              name: nearestBoss.name,
-              dist: Math.round(nearestBoss.dist),
-              angleDeg,
-            });
-          } else {
-            setBossCompass(null);
-          }
-
+          // Update terrain-only Minimap (no boss spoilers so exploring stays exciting)
           const mini = minimapRef.current;
           if (mini) {
             const mctx = mini.getContext('2d');
@@ -1615,16 +1598,6 @@ export function GameView() {
                   const mt = gen.getTile(tx + dx, ty + dy);
                   mctx.fillStyle = BIOME_CATALOG[mt.biome].badgeColor;
                   mctx.fillRect((dx + radius) * cell, (dy + radius) * cell, cell, cell);
-                }
-              }
-              // Draw nearby bosses as gold dots
-              for (const ent of simEntities) {
-                if (!ent.alive || !ent.isBoss) continue;
-                const bdx = Math.round(ent.x - tx);
-                const bdy = Math.round(ent.y - ty);
-                if (Math.abs(bdx) <= radius && Math.abs(bdy) <= radius) {
-                  mctx.fillStyle = '#facc15';
-                  mctx.fillRect((bdx + radius) * cell - 1, (bdy + radius) * cell - 1, 5, 5);
                 }
               }
               // Draw player dot in center
@@ -1986,22 +1959,6 @@ export function GameView() {
                 height={87}
                 className="rounded-lg border border-white/10 [image-rendering:pixelated]"
               />
-              {bossCompass && (
-                <div
-                  title={`Nearest Unclaimed Boss: ${bossCompass.name}`}
-                  className="flex items-center gap-1 text-[10px] font-bold text-amber-300"
-                >
-                  <span
-                    className="inline-block"
-                    style={{ transform: `rotate(${bossCompass.angleDeg}deg)` }}
-                  >
-                    ▲
-                  </span>
-                  <span className="max-w-[78px] truncate">
-                    {bossCompass.dist}m
-                  </span>
-                </div>
-              )}
             </div>
           )}
         </div>

@@ -393,9 +393,9 @@ export function GameLauncher({
               <div className="flex gap-1.5">
                 {(
                   [
-                    { px: 40, label: 'Far' },
-                    { px: 48, label: 'Cozy' },
-                    { px: 56, label: 'Close' },
+                    { px: 48, label: 'Far' },
+                    { px: 64, label: 'Cozy' },
+                    { px: 80, label: 'Close' },
                   ] as const
                 ).map((opt) => (
                   <button

@@ -857,6 +857,22 @@ export function drawAnimalOverlays(
     topY -= 7;
   }
 
+  // Villager job badge
+  if (ent.isVillager && ent.villagerRole) {
+    ctx.save();
+    ctx.font = 'bold 9px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    const text = ent.villagerRole;
+    const tw = ctx.measureText(text).width + 8;
+    ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
+    ctx.fillStyle = '#86efac';
+    ctx.fillText(text, cx, topY - 1);
+    ctx.restore();
+    return;
+  }
+
   // Boss special attack telegraph ring
   if (ent.isBoss && ent.specialTelegraph && ent.specialTelegraph > 0) {
     ctx.save();
@@ -1056,6 +1072,25 @@ export function drawEntitySprite(
   timeSec: number,
   showLabels = true
 ): void {
+  if (ent.isVillager) {
+    const isMoving = ent.state === 'wander';
+    drawPlayerSprite(
+      ctx,
+      px,
+      py,
+      tileSizePx,
+      {
+        facing: ent.facing,
+        moving: isMoving,
+        swimming: false,
+        swinging: false,
+        timeSec,
+      },
+      showLabels
+    );
+    return;
+  }
+
   const scale = getEntityScale(ent.kind);
   const drawSize = Math.round(tileSizePx * scale);
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
