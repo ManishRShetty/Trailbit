@@ -1295,6 +1295,9 @@ export function GameView() {
                   const propKey = tile.prop;
                   if (!tile.solid) {
                     // Walk-over ground decals (flowers, mushrooms) draw under player & animals
+                    if (propKey === 'mushroom') {
+                      drawSpriteShadow(ctx, propKey, sx, sy, tilePx, shadowVec);
+                    }
                     drawSprite(
                       ctx,
                       propKey,

@@ -237,11 +237,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.25,
     },
     sheet: {
-      src: '/sprites/flower_patch.png',
-      sx: 0,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/props_hd.png',
+      sx: 64,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   berry_bush: {
@@ -255,11 +255,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.16,
     },
     sheet: {
-      src: '/sprites/berry_bush.png',
-      sx: 0,
+      src: '/sprites/props_hd.png',
+      sx: 192,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   mushroom: {
@@ -272,11 +272,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.26,
     },
     sheet: {
-      src: '/sprites/mushroom.png',
+      src: '/sprites/props_hd.png',
       sx: 0,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   cactus: {
@@ -289,11 +289,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.18,
     },
     sheet: {
-      src: '/sprites/cactus.png',
+      src: '/sprites/props_hd.png',
       sx: 0,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   rock: {
@@ -306,11 +306,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.2,
     },
     sheet: {
-      src: '/sprites/rock.png',
-      sx: 0,
+      src: '/sprites/props_hd.png',
+      sx: 128,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   driftwood: {
@@ -323,11 +323,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       inset: 0.22,
     },
     sheet: {
-      src: '/sprites/driftwood.png',
-      sx: 0,
+      src: '/sprites/props_hd.png',
+      sx: 64,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
 
@@ -730,6 +730,114 @@ function getSmartGrid(
   return result;
 }
 
+const propsHdCache = new Map<string, { cells: SmartCellRect[][]; maxDim: number }>();
+
+function getPropsHdGrid(
+  img: HTMLImageElement
+): { cells: SmartCellRect[][]; maxDim: number } | null {
+  const cached = propsHdCache.get(img.src);
+  if (cached) return cached;
+
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) return null;
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.drawImage(img, 0, 0);
+  const data = octx.getImageData(0, 0, w, h).data;
+
+  // Find vertical row bands
+  const rowHasAlpha = new Uint8Array(h);
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (data[rowOff + x * 4 + 3] > 16) {
+        rowHasAlpha[y] = 1;
+        break;
+      }
+    }
+  }
+  const rowBands: [number, number][] = [];
+  let ry0 = -1;
+  for (let y = 0; y <= h; y++) {
+    const active = y < h && rowHasAlpha[y] === 1;
+    if (active && ry0 === -1) ry0 = y;
+    else if (!active && ry0 !== -1) {
+      if (y - ry0 >= 8) rowBands.push([ry0, y]);
+      ry0 = -1;
+    }
+  }
+
+  const cells: SmartCellRect[][] = [];
+  let maxDim = 1;
+
+  for (const [y0, y1] of rowBands) {
+    const colHasAlpha = new Uint8Array(w);
+    for (let x = 0; x < w; x++) {
+      for (let y = y0; y < y1; y++) {
+        if (data[(y * w + x) * 4 + 3] > 16) {
+          colHasAlpha[x] = 1;
+          break;
+        }
+      }
+    }
+
+    // Bridge tiny <= 5px internal gaps (e.g. between cactus arms/flowers)
+    const bands: [number, number][] = [];
+    let xStart = -1;
+    let gap = 0;
+    for (let x = 0; x <= w; x++) {
+      const active = x < w && colHasAlpha[x] === 1;
+      if (active) {
+        if (xStart === -1) xStart = x;
+        gap = 0;
+      } else if (xStart !== -1) {
+        gap++;
+        if (gap > 5 || x === w) {
+          const xEnd = x - gap + 1;
+          if (xEnd - xStart >= 8) bands.push([xStart, xEnd]);
+          xStart = -1;
+          gap = 0;
+        }
+      }
+    }
+
+    const rowCells: SmartCellRect[] = [];
+    for (const [x0, x1] of bands) {
+      let minX = x1;
+      let minY = y1;
+      let maxX = x0 - 1;
+      let maxY = y0 - 1;
+      for (let y = y0; y < y1; y++) {
+        const rowOff = y * w * 4;
+        for (let x = x0; x < x1; x++) {
+          if (data[rowOff + x * 4 + 3] > 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      const sw = maxX >= minX ? maxX - minX + 1 : 0;
+      const sh = maxY >= minY ? maxY - minY + 1 : 0;
+      if (sw > maxDim) maxDim = sw;
+      if (sh > maxDim) maxDim = sh;
+      rowCells.push({ sx: minX, sy: minY, sw, sh });
+    }
+    cells.push(rowCells);
+  }
+
+  const res = { cells, maxDim };
+  propsHdCache.set(img.src, res);
+  return res;
+}
+
 function getOrLoadImage(src: string): HTMLImageElement | null {
   if (typeof window === 'undefined') return null;
   let img = imageCache.get(src);
@@ -800,11 +908,11 @@ function getTerrainSwatchRect(
   const rect: SmartCellRect =
     maxX - minX > 12 && maxY - minY > 12
       ? {
-          sx: minX + inset,
-          sy: minY + inset,
-          sw: maxX - minX + 1 - inset * 2,
-          sh: maxY - minY + 1 - inset * 2,
-        }
+        sx: minX + inset,
+        sy: minY + inset,
+        sw: maxX - minX + 1 - inset * 2,
+        sh: maxY - minY + 1 - inset * 2,
+      }
       : { sx: x0, sy: y0, sw: cellW, sh: cellH };
 
   terrainSwatchCache.set(key, rect);
@@ -859,6 +967,21 @@ export function drawSprite(
       let sy = desc.sheet.sy;
       let sw = desc.sheet.sw;
       let sh = desc.sheet.sh;
+      if (desc.sheet.src === '/sprites/props_hd.png') {
+        const col = Math.round(sx / 64);
+        const row = Math.round(sy / 64);
+        const pGrid = getPropsHdGrid(img);
+        const cell = pGrid?.cells[row]?.[col];
+        if (cell && pGrid && cell.sw > 0 && cell.sh > 0) {
+          const fitScale = (tileSizePx * 0.84) / Math.max(pGrid.maxDim, 1);
+          const dw = Math.round(cell.sw * fitScale);
+          const dh = Math.round(cell.sh * fitScale);
+          const dx = Math.round(px + (tileSizePx - dw) / 2);
+          const dy = Math.round(drawTopY + totalHeightPx * 0.9 - dh);
+          ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
+          return;
+        }
+      }
       if (desc.sheet.src === '/sprites/terrain.png') {
         const col = Math.round(sx / 64);
         const row = Math.round(sy / 64);
@@ -1038,7 +1161,32 @@ export function drawSpriteShadow(
   if (desc.sheet) {
     const img = getOrLoadImage(desc.sheet.src);
     const sil = img ? getSilhouetteImage(img) : null;
-    if (sil) {
+    if (img && sil) {
+      if (desc.sheet.src === '/sprites/props_hd.png') {
+        const col = Math.round(desc.sheet.sx / 64);
+        const row = Math.round(desc.sheet.sy / 64);
+        const pGrid = getPropsHdGrid(img);
+        const cell = pGrid?.cells[row]?.[col];
+        if (cell && pGrid && cell.sw > 0 && cell.sh > 0) {
+          const fitScale = (tileSizePx * 0.84) / Math.max(pGrid.maxDim, 1);
+          const dw = Math.round(cell.sw * fitScale);
+          const dh = Math.round(cell.sh * fitScale);
+          drawProjectedSilhouette(
+            ctx,
+            sil,
+            cell.sx,
+            cell.sy,
+            cell.sw,
+            cell.sh,
+            px + tileSizePx / 2,
+            py + tileSizePx * 0.84,
+            dw,
+            dh,
+            shadow
+          );
+          return;
+        }
+      }
       drawProjectedSilhouette(
         ctx,
         sil,
@@ -1047,7 +1195,7 @@ export function drawSpriteShadow(
         desc.sheet.sw,
         desc.sheet.sh,
         px + tileSizePx / 2,
-        py + tileSizePx * 0.9,
+        py + tileSizePx * 0.85,
         tileSizePx,
         tileSizePx * heightTiles,
         shadow
@@ -1089,7 +1237,7 @@ export function drawPlayerShadow(
     frameW,
     frameH,
     px + tileSizePx / 2,
-    py + tileSizePx * 0.92,
+    py + tileSizePx * 0.87,
     tileSizePx,
     tileSizePx,
     shadow
@@ -1354,11 +1502,11 @@ export function drawTileTransitions(
     vSide: 'up' | 'down';
     hSide: 'left' | 'right';
   }[] = [
-    { diag: n.upLeft, vAdj: n.up, hAdj: n.left, vSide: 'up', hSide: 'left' },
-    { diag: n.upRight, vAdj: n.up, hAdj: n.right, vSide: 'up', hSide: 'right' },
-    { diag: n.downLeft, vAdj: n.down, hAdj: n.left, vSide: 'down', hSide: 'left' },
-    { diag: n.downRight, vAdj: n.down, hAdj: n.right, vSide: 'down', hSide: 'right' },
-  ];
+      { diag: n.upLeft, vAdj: n.up, hAdj: n.left, vSide: 'up', hSide: 'left' },
+      { diag: n.upRight, vAdj: n.up, hAdj: n.right, vSide: 'up', hSide: 'right' },
+      { diag: n.downLeft, vAdj: n.down, hAdj: n.left, vSide: 'down', hSide: 'left' },
+      { diag: n.downRight, vAdj: n.down, hAdj: n.right, vSide: 'down', hSide: 'right' },
+    ];
   for (const c of diagCorners) {
     if (!c.diag || c.diag === tileId) continue;
     if (
@@ -1894,7 +2042,7 @@ export function drawEntitySprite(
           cell.sw,
           cell.sh,
           drawX + drawSize / 2,
-          drawY + drawSize * 0.94,
+          drawY + drawSize * 0.88,
           dw,
           dh,
           shadowOnly,
@@ -1909,7 +2057,7 @@ export function drawEntitySprite(
           frameW,
           frameH,
           drawX + drawSize / 2,
-          drawY + drawSize * 0.94,
+          drawY + drawSize * 0.88,
           drawSize,
           drawSize,
           shadowOnly,
