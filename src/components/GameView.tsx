@@ -15,6 +15,7 @@ import {
 import { updateEcosystem } from '@/game/ecology';
 import {
   DAY_CYCLE_SECONDS,
+  getShadowVector,
   getTimePhaseInfo,
   LightSource,
   renderDayNightLighting,
@@ -34,11 +35,13 @@ import {
 import {
   drawAnimalOverlays,
   drawEntitySprite,
+  drawForegroundShadow,
   drawPlayerSprite,
   drawSprite,
   drawSwimRipple,
   drawTileTransitions,
   drawToolSwing,
+  getEntityScale,
 } from '@/game/sprites';
 import {
   clearAllWorlds,
@@ -1248,6 +1251,8 @@ export function GameView() {
 
           // Pass 1: Ground tiles
           const renderables: Array<{ sortY: number; draw: () => void }> = [];
+          const shadowDraws: Array<() => void> = [];
+          const shadowVec = getShadowVector(dayPhaseRef.current);
           const lights: LightSource[] = [];
 
           for (const chunk of visibleChunks) {
@@ -1287,6 +1292,21 @@ export function GameView() {
                       showLabelsRef.current
                     );
                   } else {
+                    const isTallTree =
+                      propKey === 'oak_tree' ||
+                      propKey === 'pine_tree' ||
+                      propKey === 'snow_pine';
+                    shadowDraws.push(() =>
+                      drawForegroundShadow(
+                        ctx,
+                        sx,
+                        sy,
+                        tilePx,
+                        shadowVec,
+                        isTallTree ? 1.1 : 0.82,
+                        isTallTree ? 2 : 1
+                      )
+                    );
                     renderables.push({
                       sortY: tile.y + 0.9,
                       draw: () =>
@@ -1321,6 +1341,19 @@ export function GameView() {
                       warm: true,
                     });
                   }
+                  const isTallStruct =
+                    structKey === 'cozy_cabin' || structKey === 'ancient_ruins';
+                  shadowDraws.push(() =>
+                    drawForegroundShadow(
+                      ctx,
+                      sx,
+                      sy,
+                      tilePx,
+                      shadowVec,
+                      isTallStruct ? 1.35 : 0.95,
+                      isTallStruct ? 2 : 1
+                    )
+                  );
                   renderables.push({
                     sortY: tile.y + 0.95,
                     draw: () =>
@@ -1371,6 +1404,20 @@ export function GameView() {
               ent.isBoss && ent.bossId
                 ? Boolean(BOSS_CATALOG[ent.bossId].canFly)
                 : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
+            if (!entInWater || canFly) {
+              const entScale = getEntityScale(ent.kind);
+              shadowDraws.push(() =>
+                drawForegroundShadow(
+                  ctx,
+                  sx,
+                  sy,
+                  tilePx,
+                  shadowVec,
+                  canFly ? entScale * 0.72 : entScale * 0.88,
+                  1
+                )
+              );
+            }
             renderables.push({
               sortY: ent.y,
               draw: () => {
@@ -1448,6 +1495,11 @@ export function GameView() {
           // Collect player for Y-sorting
           const px = Math.floor((playerRef.current.x - 0.5) * tilePx - camX);
           const py = Math.floor((playerRef.current.y - 0.5) * tilePx - camY);
+          if (!playerInWater) {
+            shadowDraws.push(() =>
+              drawForegroundShadow(ctx, px, py, tilePx, shadowVec, 0.85, 1)
+            );
+          }
           renderables.push({
             sortY: playerRef.current.y,
             draw: () => {
@@ -1502,6 +1554,11 @@ export function GameView() {
               }
             },
           });
+
+          // Pass 1.5: Time-of-day ground shadows under foreground elements
+          for (const drawShadow of shadowDraws) {
+            drawShadow();
+          }
 
           // Pass 2: Y-sorted props, structures, animals & player
           renderables.sort((a, b) => a.sortY - b.sortY);

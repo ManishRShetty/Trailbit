@@ -931,6 +931,29 @@ export function drawSprite(
   }
 }
 
+export function drawForegroundShadow(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
+  widthScale = 1,
+  heightTiles = 1
+): void {
+  const tallMult = heightTiles > 1 ? 1.28 : 1;
+  const cx = px + tileSizePx * (0.5 + shadow.offsetX * tallMult);
+  const cy = py + tileSizePx * (0.88 + shadow.offsetY);
+  const rx = Math.max(4, tileSizePx * 0.34 * widthScale * shadow.scaleX * (heightTiles > 1 ? 1.15 : 1));
+  const ry = Math.max(2, tileSizePx * 0.13 * widthScale);
+
+  ctx.save();
+  ctx.fillStyle = `rgba(10, 15, 28, ${shadow.alpha.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawSwimRipple(
   ctx: CanvasRenderingContext2D,
   px: number,

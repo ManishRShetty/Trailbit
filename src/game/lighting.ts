@@ -7,6 +7,40 @@ export interface LightSource {
   warm: boolean;
 }
 
+export interface ShadowVector {
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  alpha: number;
+}
+
+/**
+ * Computes sun-driven ground shadow direction, length, and opacity from dayPhase [0, 1).
+ * Dawn (0.18): long shadows pointing West (-X).
+ * Noon (0.50): short crisp shadows directly underneath.
+ * Sunset (0.82): long shadows pointing East (+X).
+ * Night: subtle ambient contact shadow.
+ */
+export function getShadowVector(phase: number): ShadowVector {
+  if (phase >= 0.18 && phase < 0.82) {
+    const sunProgress = (phase - 0.18) / 0.64; // 0 (dawn) -> 0.5 (noon) -> 1 (sunset)
+    const sunAngle = (sunProgress - 0.5) * 2; // -1 -> 0 -> +1
+    const absAngle = Math.abs(sunAngle);
+    return {
+      offsetX: sunAngle * 0.42,
+      offsetY: 0.06 + absAngle * 0.09,
+      scaleX: 0.88 + absAngle * 0.48,
+      alpha: 0.32 - absAngle * 0.1,
+    };
+  }
+  return {
+    offsetX: 0,
+    offsetY: 0.04,
+    scaleX: 0.88,
+    alpha: 0.15,
+  };
+}
+
 export interface TimePhaseInfo {
   label: 'Dawn' | 'Day' | 'Sunset' | 'Night';
   icon: string;
