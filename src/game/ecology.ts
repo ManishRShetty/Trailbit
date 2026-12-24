@@ -102,11 +102,43 @@ function canAnimalStep(
   ny: number
 ): boolean {
   const meta = getEntityMeta(ent);
-  if (meta.canFly || ent.tamed || ent.bossId === 'apex_hunter') return true;
-  const tile = gen.getTile(Math.floor(nx), Math.floor(ny));
-  if (tile.solid) return false;
-  if (tile.biome === 'ocean' && !meta.canSwim) return false;
+  if (meta.canFly || ent.bossId === 'apex_hunter') return true;
+  const r = ent.isBoss ? 0.36 : 0.26;
+  const corners = [
+    [nx - r, ny - r],
+    [nx + r, ny - r],
+    [nx - r, ny + r],
+    [nx + r, ny + r],
+  ];
+  for (const [cx, cy] of corners) {
+    const tile = gen.getTile(Math.floor(cx), Math.floor(cy));
+    if (tile.solid) return false;
+    if (tile.biome === 'ocean' && !meta.canSwim && !ent.tamed) return false;
+  }
   return true;
+}
+
+function stepAnimalWithSlide(
+  gen: InfiniteWorldGenerator,
+  ent: WorldEntity,
+  dx: number,
+  dy: number
+): boolean {
+  if (canAnimalStep(gen, ent, ent.x + dx, ent.y + dy)) {
+    ent.x += dx;
+    ent.y += dy;
+    return true;
+  }
+  let moved = false;
+  if (Math.abs(dx) > 0.0001 && canAnimalStep(gen, ent, ent.x + dx, ent.y)) {
+    ent.x += dx;
+    moved = true;
+  }
+  if (Math.abs(dy) > 0.0001 && canAnimalStep(gen, ent, ent.x, ent.y + dy)) {
+    ent.y += dy;
+    moved = true;
+  }
+  return moved;
 }
 
 export function updateEcosystem(
@@ -201,8 +233,12 @@ export function updateEcosystem(
           }
         } else {
           updateFacing(ent, dx, dy);
-          ent.x += (dx / dist) * def.chaseSpeed * dt;
-          ent.y += (dy / dist) * def.chaseSpeed * dt;
+          stepAnimalWithSlide(
+            gen,
+            ent,
+            (dx / dist) * def.chaseSpeed * dt,
+            (dy / dist) * def.chaseSpeed * dt
+          );
         }
         continue;
       }
@@ -216,8 +252,7 @@ export function updateEcosystem(
         const moveSpeed = distToPlayer > 5 ? def.chaseSpeed : def.speed * 1.3;
         ent.vx = (dx / distToPlayer) * moveSpeed;
         ent.vy = (dy / distToPlayer) * moveSpeed;
-        ent.x += ent.vx * dt;
-        ent.y += ent.vy * dt;
+        stepAnimalWithSlide(gen, ent, ent.vx * dt, ent.vy * dt);
       } else {
         ent.vx = 0;
         ent.vy = 0;
@@ -282,12 +317,12 @@ export function updateEcosystem(
           const dx = ctx.playerX - ent.x;
           const dy = ctx.playerY - ent.y;
           updateFacing(ent, dx, dy);
-          const nx = ent.x + (dx / distToPlayer) * def.chaseSpeed * dt;
-          const ny = ent.y + (dy / distToPlayer) * def.chaseSpeed * dt;
-          if (canAnimalStep(gen, ent, nx, ny)) {
-            ent.x = nx;
-            ent.y = ny;
-          }
+          stepAnimalWithSlide(
+            gen,
+            ent,
+            (dx / distToPlayer) * def.chaseSpeed * dt,
+            (dy / distToPlayer) * def.chaseSpeed * dt
+          );
         }
         continue;
       }
