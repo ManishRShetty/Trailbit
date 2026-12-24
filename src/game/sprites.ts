@@ -1036,9 +1036,18 @@ export function drawPlayerSprite(
   ctx.restore();
 }
 
-const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, string>> = {
-  tiger: '/sprites/tiger.png',
-  elder_tiger: '/sprites/tiger.png',
+interface AnimatedSheetConfig {
+  src: string;
+  cols: number;
+  rows: number;
+  layout: 'tiger_4x4' | 'grid_8x5';
+}
+
+const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = {
+  tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
+  elder_tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
+  eagle: { src: '/sprites/eagle.png', cols: 8, rows: 5, layout: 'grid_8x5' },
+  sky_sovereign_eagle: { src: '/sprites/eagle.png', cols: 8, rows: 5, layout: 'grid_8x5' },
 };
 
 const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
@@ -1100,21 +1109,49 @@ export function drawEntitySprite(
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
   const drawY = Math.round(py + tileSizePx - drawSize);
 
-  const sheetSrc = ANIMATED_ENTITY_SHEETS[ent.kind];
-  const img = sheetSrc ? getOrLoadImage(sheetSrc) : null;
-  if (!img) {
+  const sheetCfg = ANIMATED_ENTITY_SHEETS[ent.kind];
+  const img = sheetCfg ? getOrLoadImage(sheetCfg.src) : null;
+  if (!img || !sheetCfg) {
     drawSprite(ctx, ent.kind, drawX, drawY, drawSize, showLabels);
     return;
   }
 
-  const frameW = Math.floor(img.naturalWidth / 4) || 32;
-  const frameH = Math.floor(img.naturalHeight / 4) || 32;
+  const frameW = Math.floor(img.naturalWidth / sheetCfg.cols) || 64;
+  const frameH = Math.floor(img.naturalHeight / sheetCfg.rows) || 64;
 
   let col = 0;
   let row = 0;
   let flipX = false;
 
-  if (ent.state === 'ambush') {
+  if (sheetCfg.layout === 'grid_8x5') {
+    const dirRow =
+      ent.facing === 'down'
+        ? 0
+        : ent.facing === 'left'
+        ? 1
+        : ent.facing === 'right'
+        ? 2
+        : 3;
+
+    if (ent.state === 'rest') {
+      row = 4;
+      col = 4 + (Math.floor(timeSec * 2) % 2);
+    } else if (ent.state === 'ambush') {
+      row = 4;
+      col = 6 + (Math.floor(timeSec * 4) % 2);
+    } else if (ent.state === 'chase' || ent.state === 'attack_player') {
+      row = dirRow;
+      col = 4 + (Math.floor(timeSec * 10) % 4);
+    } else if (ent.tamed && ent.state === 'follow_player') {
+      const isMoving = Math.abs(ent.vx) >= 0.05 || Math.abs(ent.vy) >= 0.05;
+      row = dirRow;
+      col = Math.floor(timeSec * (isMoving ? 9 : 5)) % 4;
+    } else {
+      const isMoving = ent.state === 'wander' || ent.state === 'flee';
+      row = dirRow;
+      col = Math.floor(timeSec * (isMoving ? 9 : 5)) % 4;
+    }
+  } else if (ent.state === 'ambush') {
     row = 3;
     col = 0;
     flipX = ent.facing === 'right';
