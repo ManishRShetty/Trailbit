@@ -219,6 +219,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'SPINE',
       inset: 0.1,
     },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 0,
+      sy: 32,
+      sw: 32,
+      sh: 64,
+    },
   },
   flower_patch: {
     id: 'flower_patch',
@@ -336,6 +343,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'CABIN',
       inset: 0.04,
     },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 32,
+      sy: 32,
+      sw: 32,
+      sh: 64,
+    },
   },
   campfire: {
     id: 'campfire',
@@ -346,6 +360,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       accent: '#fde047',
       label: 'FIRE',
       inset: 0.18,
+    },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 0,
+      sy: 0,
+      sw: 32,
+      sh: 32,
     },
   },
   ancient_ruins: {
@@ -359,6 +380,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'RUIN',
       inset: 0.06,
     },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 64,
+      sy: 32,
+      sw: 32,
+      sh: 64,
+    },
   },
   forest_shrine: {
     id: 'forest_shrine',
@@ -370,6 +398,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       label: 'SHRN',
       inset: 0.08,
     },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 32,
+      sy: 0,
+      sw: 32,
+      sh: 32,
+    },
   },
   desert_oasis_well: {
     id: 'desert_oasis_well',
@@ -380,6 +415,13 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       accent: '#38bdf8',
       label: 'WELL',
       inset: 0.08,
+    },
+    sheet: {
+      src: '/sprites/structures.png',
+      sx: 64,
+      sy: 0,
+      sw: 32,
+      sh: 32,
     },
   },
 
