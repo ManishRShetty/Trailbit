@@ -35,13 +35,14 @@ import {
 import {
   drawAnimalOverlays,
   drawEntitySprite,
-  drawForegroundShadow,
+  drawPlayerShadow,
+  drawPlayerShadow,
   drawPlayerSprite,
   drawSprite,
+  drawSpriteShadow,
   drawSwimRipple,
   drawTileTransitions,
   drawToolSwing,
-  getEntityScale,
 } from '@/game/sprites';
 import {
   clearAllWorlds,
@@ -1292,20 +1293,11 @@ export function GameView() {
                       showLabelsRef.current
                     );
                   } else {
-                    const isTallTree =
-                      propKey === 'oak_tree' ||
-                      propKey === 'pine_tree' ||
-                      propKey === 'snow_pine';
                     shadowDraws.push(() =>
-                      drawForegroundShadow(
-                        ctx,
-                        sx,
-                        sy,
-                        tilePx,
-                        shadowVec,
-                        isTallTree ? 1.1 : 0.82,
-                        isTallTree ? 2 : 1
-                      )
+                      drawSpriteShadow(ctx, propKey, sx, sy, tilePx, shadowVec)
+                    );
+                    shadowDraws.push(() =>
+                      drawSpriteShadow(ctx, propKey, sx, sy, tilePx, shadowVec)
                     );
                     renderables.push({
                       sortY: tile.y + 0.9,
@@ -1341,18 +1333,11 @@ export function GameView() {
                       warm: true,
                     });
                   }
-                  const isTallStruct =
-                    structKey === 'cozy_cabin' || structKey === 'ancient_ruins';
                   shadowDraws.push(() =>
-                    drawForegroundShadow(
-                      ctx,
-                      sx,
-                      sy,
-                      tilePx,
-                      shadowVec,
-                      isTallStruct ? 1.35 : 0.95,
-                      isTallStruct ? 2 : 1
-                    )
+                    drawSpriteShadow(ctx, structKey, sx, sy, tilePx, shadowVec)
+                  );
+                  shadowDraws.push(() =>
+                    drawSpriteShadow(ctx, structKey, sx, sy, tilePx, shadowVec)
                   );
                   renderables.push({
                     sortY: tile.y + 0.95,
@@ -1405,16 +1390,30 @@ export function GameView() {
                 ? Boolean(BOSS_CATALOG[ent.bossId].canFly)
                 : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
             if (!entInWater || canFly) {
-              const entScale = getEntityScale(ent.kind);
               shadowDraws.push(() =>
-                drawForegroundShadow(
+                drawEntitySprite(
                   ctx,
+                  ent,
                   sx,
                   sy,
                   tilePx,
-                  shadowVec,
-                  canFly ? entScale * 0.72 : entScale * 0.88,
-                  1
+                  timeSec,
+                  false,
+                  shadowVec
+                )
+              );
+            }
+            if (!entInWater || canFly) {
+              shadowDraws.push(() =>
+                drawEntitySprite(
+                  ctx,
+                  ent,
+                  sx,
+                  sy,
+                  tilePx,
+                  timeSec,
+                  false,
+                  shadowVec
                 )
               );
             }
@@ -1496,8 +1495,33 @@ export function GameView() {
           const px = Math.floor((playerRef.current.x - 0.5) * tilePx - camX);
           const py = Math.floor((playerRef.current.y - 0.5) * tilePx - camY);
           if (!playerInWater) {
+            const pMoving =
+              Boolean(keysRef.current['w'] || keysRef.current['a'] || keysRef.current['s'] || keysRef.current['d'] || keysRef.current['arrowup'] || keysRef.current['arrowdown'] || keysRef.current['arrowleft'] || keysRef.current['arrowright']);
             shadowDraws.push(() =>
-              drawForegroundShadow(ctx, px, py, tilePx, shadowVec, 0.85, 1)
+              drawPlayerShadow(
+                ctx,
+                px,
+                py,
+                tilePx,
+                playerRef.current.facing,
+                pMoving,
+                timeSec,
+                shadowVec
+              )
+            );
+          }
+          if (!playerInWater) {
+            shadowDraws.push(() =>
+              drawPlayerShadow(
+                ctx,
+                px,
+                py,
+                tilePx,
+                playerRef.current.facing,
+                pMoving,
+                timeSec,
+                shadowVec
+              )
             );
           }
           renderables.push({

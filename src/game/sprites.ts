@@ -931,6 +931,54 @@ export function drawSprite(
   }
 }
 
+const silhouetteCache = new Map<string, HTMLCanvasElement>();
+
+function getSilhouetteImage(img: HTMLImageElement): HTMLCanvasElement | null {
+  if (!img.complete || img.naturalWidth === 0) return null;
+  const cached = silhouetteCache.get(img.src);
+  if (cached) return cached;
+
+  const off = document.createElement('canvas');
+  off.width = img.naturalWidth;
+  off.height = img.naturalHeight;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.drawImage(img, 0, 0);
+  octx.globalCompositeOperation = 'source-in';
+  octx.fillStyle = '#090d16';
+  octx.fillRect(0, 0, off.width, off.height);
+
+  silhouetteCache.set(img.src, off);
+  return off;
+}
+
+function drawProjectedSilhouette(
+  ctx: CanvasRenderingContext2D,
+  sil: HTMLCanvasElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  baseX: number,
+  baseY: number,
+  drawW: number,
+  drawH: number,
+  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
+  flipX = false
+): void {
+  const skewX = -shadow.offsetX * 1.55;
+  const squashY = -0.36;
+  ctx.save();
+  ctx.globalAlpha = shadow.alpha;
+  ctx.transform(1, 0, skewX, squashY, baseX, baseY);
+  if (flipX) {
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(sil, sx, sy, sw, sh, -drawW / 2, -drawH, drawW, drawH);
+  ctx.restore();
+}
+
 export function drawForegroundShadow(
   ctx: CanvasRenderingContext2D,
   px: number,
@@ -952,6 +1000,78 @@ export function drawForegroundShadow(
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+export function drawSpriteShadow(
+  ctx: CanvasRenderingContext2D,
+  key: SpriteKey,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
+): void {
+  const desc = SPRITE_REGISTRY[key];
+  if (!desc) return;
+  const heightTiles = desc.tileHeight ?? 1;
+  if (desc.sheet) {
+    const img = getOrLoadImage(desc.sheet.src);
+    const sil = img ? getSilhouetteImage(img) : null;
+    if (sil) {
+      drawProjectedSilhouette(
+        ctx,
+        sil,
+        desc.sheet.sx,
+        desc.sheet.sy,
+        desc.sheet.sw,
+        desc.sheet.sh,
+        px + tileSizePx / 2,
+        py + tileSizePx * 0.9,
+        tileSizePx,
+        tileSizePx * heightTiles,
+        shadow
+      );
+      return;
+    }
+  }
+  drawForegroundShadow(ctx, px, py, tileSizePx, shadow, 0.85, heightTiles);
+}
+
+export function drawPlayerShadow(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  tileSizePx: number,
+  facing: 'up' | 'down' | 'left' | 'right',
+  moving: boolean,
+  timeSec: number,
+  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
+): void {
+  const img = getOrLoadImage('/sprites/player.png');
+  const sil = img ? getSilhouetteImage(img) : null;
+  if (!sil || !img) {
+    drawForegroundShadow(ctx, px, py, tileSizePx, shadow, 0.82, 1);
+    return;
+  }
+  const frameW = Math.floor(img.naturalWidth / 4) || 32;
+  const frameH = Math.floor(img.naturalHeight / 4) || 32;
+  let row = 0;
+  if (facing === 'up') row = 1;
+  else if (facing === 'left') row = 2;
+  else if (facing === 'right') row = 3;
+  const col = moving ? Math.floor(timeSec * 8) % 4 : 0;
+  drawProjectedSilhouette(
+    ctx,
+    sil,
+    col * frameW,
+    row * frameH,
+    frameW,
+    frameH,
+    px + tileSizePx / 2,
+    py + tileSizePx * 0.92,
+    tileSizePx,
+    tileSizePx,
+    shadow
+  );
 }
 
 export function drawSwimRipple(
@@ -1454,10 +1574,15 @@ export function drawEntitySprite(
   py: number,
   tileSizePx: number,
   timeSec: number,
-  showLabels = true
+  showLabels = true,
+  shadowOnly?: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
 ): void {
   if (ent.isVillager || ent.isTribe) {
     const isMoving = ent.state === 'wander' || ent.state === 'chase' || ent.state === 'attack_player';
+    if (shadowOnly) {
+      drawPlayerShadow(ctx, px, py, tileSizePx, ent.facing, isMoving, timeSec, shadowOnly);
+      return;
+    }
     drawPlayerSprite(
       ctx,
       px,
@@ -1483,6 +1608,10 @@ export function drawEntitySprite(
   const sheetCfg = ANIMATED_ENTITY_SHEETS[ent.kind];
   const baseImg = sheetCfg ? getOrLoadImage(sheetCfg.src) : null;
   if (!baseImg || !sheetCfg) {
+    if (shadowOnly) {
+      drawSpriteShadow(ctx, ent.kind, drawX, drawY, drawSize, shadowOnly);
+      return;
+    }
     drawSprite(ctx, ent.kind, drawX, drawY, drawSize, showLabels);
     return;
   }
@@ -1622,6 +1751,47 @@ export function drawEntitySprite(
       ? getSmartGrid(img, sheetCfg.cols, sheetCfg.rows)
       : null;
   const cell = smartGrid?.cells[row]?.[col];
+
+  if (shadowOnly) {
+    const sil = getSilhouetteImage(img);
+    if (sil) {
+      if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
+        const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
+        const dw = Math.round(cell.sw * fitScale);
+        const dh = Math.round(cell.sh * fitScale);
+        drawProjectedSilhouette(
+          ctx,
+          sil,
+          cell.sx,
+          cell.sy,
+          cell.sw,
+          cell.sh,
+          drawX + drawSize / 2,
+          drawY + drawSize * 0.94,
+          dw,
+          dh,
+          shadowOnly,
+          flipX
+        );
+      } else {
+        drawProjectedSilhouette(
+          ctx,
+          sil,
+          col * frameW,
+          row * frameH,
+          frameW,
+          frameH,
+          drawX + drawSize / 2,
+          drawY + drawSize * 0.94,
+          drawSize,
+          drawSize,
+          shadowOnly,
+          flipX
+        );
+      }
+    }
+    return;
+  }
 
   ctx.save();
   if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
