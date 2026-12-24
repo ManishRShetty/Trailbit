@@ -1,0 +1,103 @@
+import { BOSS_CATALOG } from './bosses';
+
+export interface HitboxRect {
+  /** Offset from tile/entity center in tile units (-0.5..0.5) */
+  offsetX: number;
+  /** Offset from tile/entity center in tile units (-0.5..0.5) */
+  offsetY: number;
+  /** Half-width in tile units */
+  halfW: number;
+  /** Half-height in tile units */
+  halfH: number;
+}
+
+const STORAGE_KEY = 'trailbit_dev_hitboxes_v1';
+
+const DEFAULT_HITBOXES: Record<string, HitboxRect> = {
+  player: { offsetX: 0, offsetY: 0.06, halfW: 0.25, halfH: 0.24 },
+  oak_tree: { offsetX: 0, offsetY: 0.16, halfW: 0.28, halfH: 0.24 },
+  pine_tree: { offsetX: 0, offsetY: 0.16, halfW: 0.26, halfH: 0.22 },
+  snow_pine: { offsetX: 0, offsetY: 0.16, halfW: 0.26, halfH: 0.22 },
+  rock: { offsetX: 0, offsetY: 0.08, halfW: 0.36, halfH: 0.32 },
+  cactus: { offsetX: 0, offsetY: 0.1, halfW: 0.28, halfH: 0.28 },
+  berry_bush: { offsetX: 0, offsetY: 0.08, halfW: 0.34, halfH: 0.3 },
+  driftwood: { offsetX: 0, offsetY: 0.1, halfW: 0.36, halfH: 0.24 },
+  flower_patch: { offsetX: 0, offsetY: 0, halfW: 0.4, halfH: 0.4 },
+  mushroom: { offsetX: 0, offsetY: 0.06, halfW: 0.28, halfH: 0.28 },
+  cozy_cabin: { offsetX: 0, offsetY: 0.1, halfW: 0.46, halfH: 0.38 },
+  ancient_ruins: { offsetX: 0, offsetY: 0.1, halfW: 0.46, halfH: 0.38 },
+  campfire: { offsetX: 0, offsetY: 0.08, halfW: 0.34, halfH: 0.3 },
+  forest_shrine: { offsetX: 0, offsetY: 0.08, halfW: 0.4, halfH: 0.34 },
+  desert_oasis_well: { offsetX: 0, offsetY: 0.08, halfW: 0.4, halfH: 0.34 },
+};
+
+let overrideCache: Record<string, HitboxRect> | null = null;
+
+function loadOverrides(): Record<string, HitboxRect> {
+  if (overrideCache) return overrideCache;
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    overrideCache = raw ? (JSON.parse(raw) as Record<string, HitboxRect>) : {};
+  } catch {
+    overrideCache = {};
+  }
+  return overrideCache;
+}
+
+function saveOverrides(map: Record<string, HitboxRect>): void {
+  overrideCache = map;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getDefaultHitbox(key: string): HitboxRect {
+  if (DEFAULT_HITBOXES[key]) return { ...DEFAULT_HITBOXES[key] };
+  if (key in BOSS_CATALOG) {
+    return { offsetX: 0, offsetY: 0.06, halfW: 0.36, halfH: 0.32 };
+  }
+  return { offsetX: 0, offsetY: 0.04, halfW: 0.26, halfH: 0.24 };
+}
+
+export function getHitbox(key: string): HitboxRect {
+  const overrides = loadOverrides();
+  if (overrides[key]) return overrides[key];
+  return getDefaultHitbox(key);
+}
+
+export function setHitbox(key: string, rect: HitboxRect): void {
+  const map = { ...loadOverrides(), [key]: rect };
+  saveOverrides(map);
+}
+
+export function resetHitbox(key: string): HitboxRect {
+  const map = { ...loadOverrides() };
+  delete map[key];
+  saveOverrides(map);
+  return getDefaultHitbox(key);
+}
+
+export function boxesOverlap(
+  ax: number,
+  ay: number,
+  a: HitboxRect,
+  bx: number,
+  by: number,
+  b: HitboxRect
+): boolean {
+  const aMinX = ax + a.offsetX - a.halfW;
+  const aMaxX = ax + a.offsetX + a.halfW;
+  const aMinY = ay + a.offsetY - a.halfH;
+  const aMaxY = ay + a.offsetY + a.halfH;
+
+  const bMinX = bx + b.offsetX - b.halfW;
+  const bMaxX = bx + b.offsetX + b.halfW;
+  const bMinY = by + b.offsetY - b.halfH;
+  const bMaxY = by + b.offsetY + b.halfH;
+
+  return aMinX < bMaxX && aMaxX > bMinX && aMinY < bMaxY && aMaxY > bMinY;
+}

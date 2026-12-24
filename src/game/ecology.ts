@@ -1,5 +1,6 @@
 import { BOSS_CATALOG } from './bosses';
 import { CRITTER_CATALOG, getCritterStats } from './biomes';
+import { boxesOverlap, getHitbox } from './hitboxes';
 import { CritterId, GameMode, WorldEntity } from './types';
 import { InfiniteWorldGenerator } from './worldGen';
 
@@ -103,17 +104,25 @@ function canAnimalStep(
 ): boolean {
   const meta = getEntityMeta(ent);
   if (meta.canFly || ent.bossId === 'apex_hunter') return true;
-  const r = ent.isBoss ? 0.36 : 0.26;
-  const corners = [
-    [nx - r, ny - r],
-    [nx + r, ny - r],
-    [nx - r, ny + r],
-    [nx + r, ny + r],
-  ];
-  for (const [cx, cy] of corners) {
-    const tile = gen.getTile(Math.floor(cx), Math.floor(cy));
-    if (tile.solid) return false;
-    if (tile.biome === 'ocean' && !meta.canSwim && !ent.tamed) return false;
+  const entKey = ent.isBoss && ent.bossId ? ent.bossId : ent.kind;
+  const hb = getHitbox(entKey);
+  const minTx = Math.floor(nx + hb.offsetX - hb.halfW);
+  const maxTx = Math.floor(nx + hb.offsetX + hb.halfW);
+  const minTy = Math.floor(ny + hb.offsetY - hb.halfH);
+  const maxTy = Math.floor(ny + hb.offsetY + hb.halfH);
+
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      const tile = gen.getTile(tx, ty);
+      if (tile.biome === 'ocean' && !meta.canSwim && !ent.tamed) return false;
+      if (tile.solid) {
+        const obsKey = tile.prop ?? tile.structure ?? 'rock';
+        const obsHb = getHitbox(obsKey);
+        if (boxesOverlap(nx, ny, hb, tx + 0.5, ty + 0.5, obsHb)) {
+          return false;
+        }
+      }
+    }
   }
   return true;
 }

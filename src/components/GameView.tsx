@@ -13,6 +13,7 @@ import {
   STRUCTURE_CATALOG,
 } from '@/game/biomes';
 import { updateEcosystem } from '@/game/ecology';
+import { boxesOverlap, getHitbox } from '@/game/hitboxes';
 import {
   DAY_CYCLE_SECONDS,
   getShadowVector,
@@ -35,7 +36,6 @@ import {
 import {
   drawAnimalOverlays,
   drawEntitySprite,
-  drawPlayerShadow,
   drawPlayerShadow,
   drawPlayerSprite,
   drawSprite,
@@ -1017,21 +1017,26 @@ export function GameView() {
     const canWalkTo = (wx: number, wy: number): boolean => {
       const gen = worldRef.current;
       if (!gen) return true;
-      const radius = 0.28;
-      const points = [
-        [wx - radius, wy - radius],
-        [wx + radius, wy - radius],
-        [wx - radius, wy + radius],
-        [wx + radius, wy + radius],
-      ];
-      for (const [px, py] of points) {
-        const tile = gen.getTile(Math.floor(px), Math.floor(py));
-        if (tile.solid) return false;
+      const pHb = getHitbox('player');
+      const minTx = Math.floor(wx + pHb.offsetX - pHb.halfW);
+      const maxTx = Math.floor(wx + pHb.offsetX + pHb.halfW);
+      const minTy = Math.floor(wy + pHb.offsetY - pHb.halfH);
+      const maxTy = Math.floor(wy + pHb.offsetY + pHb.halfH);
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          const tile = gen.getTile(tx, ty);
+          if (tile.solid) {
+            const obsKey = tile.prop ?? tile.structure ?? 'rock';
+            const obsHb = getHitbox(obsKey);
+            if (boxesOverlap(wx, wy, pHb, tx + 0.5, ty + 0.5, obsHb)) {
+              return false;
+            }
+          }
+        }
       }
 
       // Animal hitbox collision (prevent phasing through ground/water animals)
       const { cx, cy } = worldToChunk(Math.floor(wx), Math.floor(wy));
-      const hitDist = 0.62;
       for (let cyOff = -1; cyOff <= 1; cyOff++) {
         for (let cxOff = -1; cxOff <= 1; cxOff++) {
           const ch = gen.getChunk(cx + cxOff, cy + cyOff);
@@ -1042,12 +1047,14 @@ export function GameView() {
                 ? Boolean(BOSS_CATALOG[ent.bossId].canFly)
                 : Boolean(CRITTER_CATALOG[ent.kind as CritterId]?.canFly);
             if (canFly) continue;
-            const nextDist = Math.hypot(wx - ent.x, wy - ent.y);
-            if (nextDist < hitDist) {
+            const entKey = ent.isBoss && ent.bossId ? ent.bossId : ent.kind;
+            const entHb = getHitbox(entKey);
+            if (boxesOverlap(wx, wy, pHb, ent.x, ent.y, entHb)) {
               const curDist = Math.hypot(
                 playerRef.current.x - ent.x,
                 playerRef.current.y - ent.y
               );
+              const nextDist = Math.hypot(wx - ent.x, wy - ent.y);
               if (nextDist < curDist) return false;
             }
           }
@@ -1518,7 +1525,16 @@ export function GameView() {
                 py,
                 tilePx,
                 playerRef.current.facing,
-                pMoving,
+                Boolean(
+                  keysRef.current['w'] ||
+                    keysRef.current['a'] ||
+                    keysRef.current['s'] ||
+                    keysRef.current['d'] ||
+                    keysRef.current['arrowup'] ||
+                    keysRef.current['arrowdown'] ||
+                    keysRef.current['arrowleft'] ||
+                    keysRef.current['arrowright']
+                ),
                 timeSec,
                 shadowVec
               )

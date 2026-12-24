@@ -1,23 +1,47 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CRITTER_CATALOG, getCritterStats } from '@/game/biomes';
+import { CRITTER_CATALOG, getCritterStats, STRUCTURE_CATALOG } from '@/game/biomes';
 import { BOSS_CATALOG } from '@/game/bosses';
+import {
+  getHitbox,
+  HitboxRect,
+  resetHitbox,
+  setHitbox,
+} from '@/game/hitboxes';
+import { getShadowVector, getTimePhaseInfo } from '@/game/lighting';
 import {
   drawAnimalOverlays,
   drawEntitySprite,
+  drawPlayerShadow,
+  drawPlayerSprite,
+  drawSprite,
+  drawSpriteShadow,
   getAnimatedSheetInfo,
   getEntityScale,
   hasAnimatedSheet,
+  SPRITE_REGISTRY,
+  SpriteKey,
 } from '@/game/sprites';
 import {
   AnimalBehaviorState,
   BossId,
   CritterId,
+  PropId,
+  StructureId,
   WorldEntity,
 } from '@/game/types';
 
 export type DevSpawnKind = CritterId | BossId | 'villager' | 'tribe';
+type DevInspectKind = DevSpawnKind | PropId | StructureId | 'player';
+type DevCategory =
+  | 'all'
+  | 'animated'
+  | 'critter'
+  | 'boss'
+  | 'human'
+  | 'prop'
+  | 'structure';
 
 interface DevAnimatorModalProps {
   open: boolean;
@@ -26,11 +50,24 @@ interface DevAnimatorModalProps {
 }
 
 interface CatalogEntry {
-  kind: DevSpawnKind;
+  kind: DevInspectKind;
   label: string;
-  category: 'critter' | 'boss' | 'human';
+  category: 'critter' | 'boss' | 'human' | 'prop' | 'structure';
   hasSheet: boolean;
+  spawnable: boolean;
 }
+
+const PROP_ITEMS: { id: PropId; label: string }[] = [
+  { id: 'oak_tree', label: 'Oak Tree (48x96)' },
+  { id: 'pine_tree', label: 'Pine Tree (48x96)' },
+  { id: 'snow_pine', label: 'Snow Pine' },
+  { id: 'berry_bush', label: 'Berry Bush' },
+  { id: 'rock', label: 'Rock' },
+  { id: 'cactus', label: 'Cactus' },
+  { id: 'driftwood', label: 'Driftwood' },
+  { id: 'flower_patch', label: 'Flower Patch' },
+  { id: 'mushroom', label: 'Mushroom' },
+];
 
 const ALL_STATES: { id: AnimalBehaviorState; label: string }[] = [
   { id: 'idle', label: 'Idle' },
@@ -59,26 +96,43 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 }) => {
   const catalog = useMemo<CatalogEntry[]>(() => {
     const critters = (Object.keys(CRITTER_CATALOG) as CritterId[]).map((id) => ({
-      kind: id as DevSpawnKind,
+      kind: id as DevInspectKind,
       label: CRITTER_CATALOG[id].name,
       category: 'critter' as const,
       hasSheet: hasAnimatedSheet(id),
+      spawnable: true,
     }));
     const bosses = (Object.keys(BOSS_CATALOG) as BossId[]).map((id) => ({
-      kind: id as DevSpawnKind,
+      kind: id as DevInspectKind,
       label: BOSS_CATALOG[id].name,
       category: 'boss' as const,
       hasSheet: hasAnimatedSheet(id),
+      spawnable: true,
     }));
     const humans: CatalogEntry[] = [
-      { kind: 'villager', label: 'Villager (Hunter)', category: 'human', hasSheet: true },
-      { kind: 'tribe', label: 'Tribe Warrior', category: 'human', hasSheet: true },
+      { kind: 'player', label: 'Player (You)', category: 'human', hasSheet: true, spawnable: false },
+      { kind: 'villager', label: 'Villager (Hunter)', category: 'human', hasSheet: true, spawnable: true },
+      { kind: 'tribe', label: 'Tribe Warrior', category: 'human', hasSheet: true, spawnable: true },
     ];
-    return [...critters, ...bosses, ...humans];
+    const props: CatalogEntry[] = PROP_ITEMS.map((p) => ({
+      kind: p.id,
+      label: p.label,
+      category: 'prop' as const,
+      hasSheet: Boolean(SPRITE_REGISTRY[p.id]?.sheet),
+      spawnable: false,
+    }));
+    const structures: CatalogEntry[] = (Object.keys(STRUCTURE_CATALOG) as StructureId[]).map((id) => ({
+      kind: id,
+      label: STRUCTURE_CATALOG[id].name,
+      category: 'structure' as const,
+      hasSheet: Boolean(SPRITE_REGISTRY[id]?.sheet),
+      spawnable: false,
+    }));
+    return [...critters, ...bosses, ...humans, ...props, ...structures];
   }, []);
 
-  const [filter, setFilter] = useState<'all' | 'animated' | 'critter' | 'boss' | 'human'>('all');
-  const [selectedKind, setSelectedKind] = useState<DevSpawnKind>('tiger');
+  const [filter, setFilter] = useState<DevCategory>('all');
+  const [selectedKind, setSelectedKind] = useState<DevInspectKind>('tiger');
   const [state, setState] = useState<AnimalBehaviorState>('wander');
   const [facing, setFacing] = useState<'down' | 'left' | 'right' | 'up'>('down');
   const [grid4Dir, setGrid4Dir] = useState(true);
@@ -87,8 +141,36 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
   const [paused, setPaused] = useState(false);
   const [backdrop, setBackdrop] = useState<BackdropMode>('grass');
 
+  // Shadow & Hitbox debugging state
+  const [showShadow, setShowShadow] = useState(true);
+  const [dayPhase, setDayPhase] = useState(0.35);
+  const [showHitbox, setShowHitbox] = useState(true);
+  const [hitbox, setHitboxState] = useState<HitboxRect>(() => getHitbox('tiger'));
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const simTimeRef = useRef(0);
+
+  const selectedEntry = useMemo(
+    () => catalog.find((c) => c.kind === selectedKind),
+    [catalog, selectedKind]
+  );
+  const isPropOrStruct =
+    selectedEntry?.category === 'prop' || selectedEntry?.category === 'structure';
+
+  const handleSelectKind = (kind: DevInspectKind) => {
+    setSelectedKind(kind);
+    setHitboxState(getHitbox(kind));
+  };
+
+  const updateHitboxField = (field: keyof HitboxRect, val: number) => {
+    const next = { ...hitbox, [field]: Number(val.toFixed(2)) };
+    setHitboxState(next);
+    setHitbox(selectedKind, next);
+  };
+
+  const handleResetHitbox = () => {
+    setHitboxState(resetHitbox(selectedKind));
+  };
 
   const filteredCatalog = useMemo(() => {
     return catalog.filter((item) => {
@@ -96,15 +178,23 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
       if (filter === 'critter') return item.category === 'critter';
       if (filter === 'boss') return item.category === 'boss';
       if (filter === 'human') return item.category === 'human';
+      if (filter === 'prop') return item.category === 'prop';
+      if (filter === 'structure') return item.category === 'structure';
       return true;
     });
   }, [catalog, filter]);
 
   const sheetInfo = useMemo(() => {
-    if (selectedKind === 'villager' || selectedKind === 'tribe') {
+    if (selectedKind === 'player' || selectedKind === 'villager' || selectedKind === 'tribe') {
       return { src: '/sprites/player.png', cols: 4, rows: 4, layout: '4x4' };
     }
-    return getAnimatedSheetInfo(selectedKind);
+    const anim = getAnimatedSheetInfo(selectedKind);
+    if (anim) return anim;
+    const reg = SPRITE_REGISTRY[selectedKind]?.sheet;
+    if (reg) {
+      return { src: reg.src, cols: 1, rows: 1, layout: `${reg.sw}x${reg.sh}` };
+    }
+    return null;
   }, [selectedKind]);
 
   useEffect(() => {
@@ -118,7 +208,10 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
       const isBoss = selectedKind in BOSS_CATALOG;
       const isVillager = selectedKind === 'villager';
       const isTribe = selectedKind === 'tribe';
-      const entityKind = isVillager || isTribe ? 'player' : selectedKind;
+      const entityKind = (isVillager || isTribe ? 'player' : selectedKind) as
+        | CritterId
+        | BossId
+        | 'player';
       const maxHp = isBoss
         ? BOSS_CATALOG[selectedKind as BossId].maxHp
         : isVillager || isTribe
@@ -186,6 +279,29 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
       }
     };
 
+    const drawHitboxOverlay = (
+      ctx: CanvasRenderingContext2D,
+      px: number,
+      py: number,
+      tilePx: number
+    ) => {
+      const cx = px + (0.5 + hitbox.offsetX) * tilePx;
+      const cy = py + (0.5 + hitbox.offsetY) * tilePx;
+      const hw = hitbox.halfW * tilePx;
+      const hh = hitbox.halfH * tilePx;
+      ctx.save();
+      ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
+      ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
     const renderFrame = (ts: number) => {
       const dt = Math.min(0.05, (ts - lastTs) / 1000);
       lastTs = ts;
@@ -198,11 +314,15 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           const tilePx = 64 * zoom;
-          const dirs = grid4Dir ? DIRECTIONS : [facing];
-          const pad = Math.round(tilePx * 0.45);
+          const dirs = !isPropOrStruct && grid4Dir ? DIRECTIONS : [facing];
+          const isTall =
+            isPropOrStruct &&
+            (SPRITE_REGISTRY[selectedKind as SpriteKey]?.tileHeight ?? 1) > 1;
+          const pad = Math.round(tilePx * 0.55);
           const cellW = tilePx + pad;
-          const totalW = Math.max(360, dirs.length * cellW + pad);
-          const totalH = Math.max(240, tilePx + pad * 2);
+          const totalW = Math.max(380, dirs.length * cellW + pad);
+          const totalH = Math.max(260, tilePx * (isTall ? 2.4 : 1.55) + pad);
+          const shadowVec = getShadowVector(dayPhase);
 
           if (canvas.width !== totalW || canvas.height !== totalH) {
             canvas.width = totalW;
@@ -214,25 +334,84 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 
           dirs.forEach((dir, idx) => {
             const px = Math.round(pad + idx * cellW);
-            const py = Math.round((totalH - tilePx) / 2 + 10);
+            const py = Math.round(
+              isTall ? totalH - tilePx * 1.45 : (totalH - tilePx) / 2
+            );
 
-            // Subtle tile footprint box
+            // Tile footprint reference
             ctx.strokeStyle = 'rgba(255,255,255,0.22)';
             ctx.lineWidth = 1;
             ctx.strokeRect(px, py, tilePx, tilePx);
 
-            const ent = makePreviewEntity(dir);
-            drawEntitySprite(ctx, ent, px, py, tilePx, simTimeRef.current, true);
-            drawAnimalOverlays(ctx, px, py, tilePx, ent);
+            if (isPropOrStruct) {
+              const propKey = selectedKind as SpriteKey;
+              if (showShadow) {
+                drawSpriteShadow(ctx, propKey, px, py, tilePx, shadowVec);
+              }
+              drawSprite(ctx, propKey, px, py, tilePx, true);
+            } else if (selectedKind === 'player') {
+              const moving =
+                state === 'wander' || state === 'flee' || state === 'follow_player';
+              if (showShadow) {
+                drawPlayerShadow(
+                  ctx,
+                  px,
+                  py,
+                  tilePx,
+                  dir,
+                  moving,
+                  simTimeRef.current,
+                  shadowVec
+                );
+              }
+              drawPlayerSprite(
+                ctx,
+                px,
+                py,
+                tilePx,
+                {
+                  facing: dir,
+                  moving,
+                  swimming: false,
+                  swinging: state === 'chase' || state === 'attack_player',
+                  timeSec: simTimeRef.current,
+                },
+                true
+              );
+            } else {
+              const ent = makePreviewEntity(dir);
+              if (showShadow) {
+                drawEntitySprite(
+                  ctx,
+                  ent,
+                  px,
+                  py,
+                  tilePx,
+                  simTimeRef.current,
+                  false,
+                  shadowVec
+                );
+              }
+              drawEntitySprite(ctx, ent, px, py, tilePx, simTimeRef.current, true);
+              drawAnimalOverlays(ctx, px, py, tilePx, ent);
+            }
 
-            // Direction label below box
+            if (showHitbox) {
+              drawHitboxOverlay(ctx, px, py, tilePx);
+            }
+
+            // Direction / Kind label below box
             ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-            ctx.fillRect(px + tilePx / 2 - 26, py + tilePx + 6, 52, 16);
+            ctx.fillRect(px + tilePx / 2 - 30, py + tilePx + 6, 60, 16);
             ctx.fillStyle = '#e2e8f0';
             ctx.font = 'bold 10px monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(dir.toUpperCase(), px + tilePx / 2, py + tilePx + 14);
+            ctx.fillText(
+              isPropOrStruct ? 'PROP' : dir.toUpperCase(),
+              px + tilePx / 2,
+              py + tilePx + 14
+            );
           });
         }
       }
@@ -242,25 +421,47 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [open, selectedKind, state, facing, grid4Dir, zoom, speed, paused, backdrop]);
+  }, [
+    open,
+    selectedKind,
+    isPropOrStruct,
+    state,
+    facing,
+    grid4Dir,
+    zoom,
+    speed,
+    paused,
+    backdrop,
+    showShadow,
+    dayPhase,
+    showHitbox,
+    hitbox,
+  ]);
 
   if (!open) return null;
 
   const scaleVal =
-    selectedKind === 'villager' || selectedKind === 'tribe'
+    isPropOrStruct ||
+    selectedKind === 'player' ||
+    selectedKind === 'villager' ||
+    selectedKind === 'tribe'
       ? 1.0
       : getEntityScale(selectedKind);
 
+  const timeInfo = getTimePhaseInfo(dayPhase);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md">
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-indigo-400/30 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-indigo-400/30 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/60 px-5 py-3">
           <div className="flex items-center gap-3">
             <span className="rounded-lg bg-indigo-500/20 px-2.5 py-1 text-xs font-bold text-indigo-300">
               DEV MODE
             </span>
-            <h2 className="text-base font-bold">Sprite &amp; Animation Tester</h2>
+            <h2 className="text-base font-bold">
+              Sprite, Shadow &amp; Hitbox Tester
+            </h2>
             <span className="text-xs text-slate-400">
               Press <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200">F9</kbd> to toggle
             </span>
@@ -275,10 +476,12 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {/* Sidebar: Entity Picker */}
+          {/* Sidebar: Entity & Prop Picker */}
           <div className="flex w-full flex-col border-b border-white/10 bg-slate-950/40 md:w-64 md:border-r md:border-b-0">
             <div className="flex flex-wrap gap-1 border-b border-white/10 p-2">
-              {(['all', 'animated', 'critter', 'boss', 'human'] as const).map((f) => (
+              {(
+                ['all', 'animated', 'critter', 'boss', 'human', 'prop', 'structure'] as const
+              ).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -298,7 +501,7 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                 <button
                   key={item.kind}
                   type="button"
-                  onClick={() => setSelectedKind(item.kind)}
+                  onClick={() => handleSelectKind(item.kind)}
                   className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
                     selectedKind === item.kind
                       ? 'bg-indigo-600/90 font-semibold text-white'
@@ -322,58 +525,64 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
 
           {/* Main Preview & Controls */}
           <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-            {/* Action / State Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11px] font-bold text-slate-400 uppercase">
-                Action:
-              </span>
-              {ALL_STATES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setState(s.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                    state === s.id
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
+            {/* Action / State Pills (for animated entities) */}
+            {!isPropOrStruct && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-[11px] font-bold text-slate-400 uppercase">
+                  Action:
+                </span>
+                {ALL_STATES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setState(s.id)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      state === s.id
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            {/* Playback & View Toolbar */}
+            {/* Playback, Shadow & Hitbox Toolbar */}
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-slate-800/50 px-3 py-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setGrid4Dir((v) => !v)}
-                className={`rounded-lg px-2.5 py-1 font-semibold ${
-                  grid4Dir
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-700 text-slate-200'
-                }`}
-              >
-                {grid4Dir ? '4-Dir View: ON' : 'Single Dir'}
-              </button>
+              {!isPropOrStruct && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setGrid4Dir((v) => !v)}
+                    className={`rounded-lg px-2.5 py-1 font-semibold ${
+                      grid4Dir
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {grid4Dir ? '4-Dir View: ON' : 'Single Dir'}
+                  </button>
 
-              {!grid4Dir && (
-                <div className="flex items-center gap-1">
-                  {DIRECTIONS.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setFacing(d)}
-                      className={`rounded px-2 py-1 text-[11px] font-semibold uppercase ${
-                        facing === d
-                          ? 'bg-sky-500 text-slate-950'
-                          : 'bg-slate-700 text-slate-300'
-                      }`}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                </div>
+                  {!grid4Dir && (
+                    <div className="flex items-center gap-1">
+                      {DIRECTIONS.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setFacing(d)}
+                          className={`rounded px-2 py-1 text-[11px] font-semibold uppercase ${
+                            facing === d
+                              ? 'bg-sky-500 text-slate-950'
+                              : 'bg-slate-700 text-slate-300'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
 
               <div className="flex items-center gap-1">
@@ -394,35 +603,37 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-1">
-                <span className="text-slate-400">Speed:</span>
-                {[0.5, 1, 1.5].map((sp) => (
+              {!isPropOrStruct && (
+                <div className="flex items-center gap-1">
+                  <span className="text-slate-400">Speed:</span>
+                  {[0.5, 1, 1.5].map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => {
+                        setPaused(false);
+                        setSpeed(sp);
+                      }}
+                      className={`rounded px-2 py-1 font-mono text-[11px] ${
+                        !paused && speed === sp
+                          ? 'bg-purple-500 font-bold text-white'
+                          : 'bg-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {sp}x
+                    </button>
+                  ))}
                   <button
-                    key={sp}
                     type="button"
-                    onClick={() => {
-                      setPaused(false);
-                      setSpeed(sp);
-                    }}
-                    className={`rounded px-2 py-1 font-mono text-[11px] ${
-                      !paused && speed === sp
-                        ? 'bg-purple-500 font-bold text-white'
-                        : 'bg-slate-700 text-slate-300'
+                    onClick={() => setPaused((p) => !p)}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold ${
+                      paused ? 'bg-rose-500 text-white' : 'bg-slate-700 text-slate-200'
                     }`}
                   >
-                    {sp}x
+                    {paused ? 'Resume' : 'Pause'}
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setPaused((p) => !p)}
-                  className={`rounded px-2 py-1 text-[11px] font-semibold ${
-                    paused ? 'bg-rose-500 text-white' : 'bg-slate-700 text-slate-200'
-                  }`}
-                >
-                  {paused ? 'Resume' : 'Pause'}
-                </button>
-              </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-1">
                 <span className="text-slate-400">BG:</span>
@@ -441,11 +652,102 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                   </button>
                 ))}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowShadow((s) => !s)}
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+                  showShadow
+                    ? 'bg-amber-500/80 text-slate-950'
+                    : 'bg-slate-700 text-slate-300'
+                }`}
+              >
+                Shadow: {showShadow ? 'ON' : 'OFF'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowHitbox((h) => !h)}
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
+                  showHitbox
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'bg-slate-700 text-slate-300'
+                }`}
+              >
+                Hitbox: {showHitbox ? 'ON' : 'OFF'}
+              </button>
             </div>
+
+            {/* Time-of-Day Shadow Slider */}
+            {showShadow && (
+              <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-800/40 px-3 py-1.5 text-xs">
+                <span className="font-semibold text-amber-300">
+                  {timeInfo.icon} Sun Time ({timeInfo.label}):
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.99}
+                  step={0.01}
+                  value={dayPhase}
+                  onChange={(e) => setDayPhase(parseFloat(e.target.value))}
+                  className="flex-1 accent-amber-400"
+                />
+                <span className="w-12 font-mono text-[11px] text-slate-300">
+                  {dayPhase.toFixed(2)}
+                </span>
+              </div>
+            )}
 
             {/* Live Canvas */}
             <div className="flex flex-1 items-center justify-center overflow-auto rounded-xl border border-white/10 bg-slate-950/70 p-3">
               <canvas ref={canvasRef} className="rounded-lg shadow-inner" />
+            </div>
+
+            {/* Live Hitbox Editor */}
+            <div className="rounded-xl border border-emerald-500/25 bg-slate-800/40 px-3 py-2 text-xs">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="font-bold text-emerald-300">
+                  Custom Hitbox ({selectedKind}) — Saves Live to Game
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetHitbox}
+                  className="rounded-lg bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-600"
+                >
+                  Reset Default
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {(
+                  [
+                    { key: 'offsetX', label: 'Offset X', min: -0.5, max: 0.5 },
+                    { key: 'offsetY', label: 'Offset Y', min: -0.5, max: 0.5 },
+                    { key: 'halfW', label: 'Half Width', min: 0.08, max: 0.6 },
+                    { key: 'halfH', label: 'Half Height', min: 0.08, max: 0.6 },
+                  ] as const
+                ).map((ctrl) => (
+                  <label key={ctrl.key} className="flex flex-col gap-1">
+                    <div className="flex justify-between text-[11px] text-slate-300">
+                      <span>{ctrl.label}</span>
+                      <span className="font-mono text-emerald-300">
+                        {hitbox[ctrl.key].toFixed(2)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={ctrl.min}
+                      max={ctrl.max}
+                      step={0.02}
+                      value={hitbox[ctrl.key]}
+                      onChange={(e) =>
+                        updateHitboxField(ctrl.key, parseFloat(e.target.value))
+                      }
+                      className="accent-emerald-400"
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
 
             {/* Sheet Info + Live World Spawn */}
@@ -464,11 +766,11 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                 </div>
               </div>
 
-              {onSpawnEntity && (
+              {onSpawnEntity && selectedEntry?.spawnable && (
                 <button
                   type="button"
                   onClick={() => {
-                    onSpawnEntity(selectedKind);
+                    onSpawnEntity(selectedKind as DevSpawnKind);
                     onClose();
                   }}
                   className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
