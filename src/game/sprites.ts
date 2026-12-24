@@ -830,6 +830,28 @@ export function drawSprite(
   const drawTopY = py - (heightTiles - 1) * tileSizePx;
   const totalHeightPx = tileSizePx * heightTiles;
 
+  if (key === 'flower_patch' && desc.sheet?.sw === 16) {
+    // Crisp transparent wildflowers so the high-res terrain.png grass shows underneath
+    const u = Math.max(2, Math.round(tileSizePx * 0.055));
+    const flowers = [
+      { ox: 0.28, oy: 0.34, petal: '#f43f5e', center: '#fde047' },
+      { ox: 0.68, oy: 0.3, petal: '#facc15', center: '#f97316' },
+      { ox: 0.46, oy: 0.66, petal: '#f8fafc', center: '#facc15' },
+      { ox: 0.74, oy: 0.68, petal: '#ec4899', center: '#fef08a' },
+    ];
+    for (const f of flowers) {
+      const fx = Math.round(px + f.ox * tileSizePx);
+      const fy = Math.round(py + f.oy * tileSizePx);
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(fx - u, fy + u, u * 2, u);
+      ctx.fillStyle = f.petal;
+      ctx.fillRect(fx - u, fy - u, u * 2, u * 2);
+      ctx.fillStyle = f.center;
+      ctx.fillRect(fx - Math.floor(u / 2), fy - Math.floor(u / 2), u, u);
+    }
+    return;
+  }
+
   if (desc.sheet) {
     const img = getOrLoadImage(desc.sheet.src);
     if (img) {
@@ -1118,55 +1140,52 @@ const TILE_LAYER_PRIORITY: Record<TileId, number> = {
   stone_path: 9,
 };
 
-// Jagged "paper-tear" depth ratios (0..1 of tileSizePx) along an edge
-const PAPER_TEAR_PROFILE = [0.06, 0.22, 0.11, 0.29, 0.16, 0.25, 0.09, 0.27, 0.14, 0.06];
+const ditherEdgeCache = new Map<string, HTMLCanvasElement>();
 
-function tracePaperTearPath(
-  ctx: CanvasRenderingContext2D,
-  sx: number,
-  sy: number,
-  tileSizePx: number,
-  side: 'up' | 'down' | 'left' | 'right'
-): void {
-  const n = PAPER_TEAR_PROFILE.length - 1;
-  ctx.beginPath();
-  if (side === 'up') {
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx + tileSizePx, sy);
-    for (let i = n; i >= 0; i--) {
-      const x = sx + (i / n) * tileSizePx;
-      const y = sy + PAPER_TEAR_PROFILE[i] * tileSizePx;
-      ctx.lineTo(x, y);
-    }
-  } else if (side === 'down') {
-    ctx.moveTo(sx, sy + tileSizePx);
-    ctx.lineTo(sx + tileSizePx, sy + tileSizePx);
-    for (let i = n; i >= 0; i--) {
-      const x = sx + (i / n) * tileSizePx;
-      const y = sy + tileSizePx - PAPER_TEAR_PROFILE[i] * tileSizePx;
-      ctx.lineTo(x, y);
-    }
-  } else if (side === 'left') {
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx, sy + tileSizePx);
-    for (let i = n; i >= 0; i--) {
-      const y = sy + (i / n) * tileSizePx;
-      const x = sx + PAPER_TEAR_PROFILE[i] * tileSizePx;
-      ctx.lineTo(x, y);
-    }
-  } else {
-    ctx.moveTo(sx + tileSizePx, sy);
-    ctx.lineTo(sx + tileSizePx, sy + tileSizePx);
-    for (let i = n; i >= 0; i--) {
-      const y = sy + (i / n) * tileSizePx;
-      const x = sx + tileSizePx - PAPER_TEAR_PROFILE[i] * tileSizePx;
-      ctx.lineTo(x, y);
+function getDitheredMask(side: 'up' | 'down' | 'left' | 'right'): HTMLCanvasElement {
+  const key = `mask:${side}`;
+  const existing = ditherEdgeCache.get(key);
+  if (existing) return existing;
+
+  const size = 16;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (octx) {
+    for (let gy = 0; gy < size; gy++) {
+      for (let gx = 0; gx < size; gx++) {
+        let d = 0;
+        if (side === 'up') d = gy / (size - 1);
+        else if (side === 'down') d = (size - 1 - gy) / (size - 1);
+        else if (side === 'left') d = gx / (size - 1);
+        else d = (size - 1 - gx) / (size - 1);
+
+        if (d > 0.48) continue;
+
+        const h = ((gx * 73856093) ^ (gy * 19349663) ^ 0x9e3779b9) >>> 0;
+        const r = (h % 1000) / 1000;
+        let alpha = 0;
+        if (d <= 0.07) {
+          alpha = 1;
+        } else {
+          const p = Math.max(0, 1 - (d - 0.07) / 0.41);
+          if (r < p * p * 1.15) {
+            alpha = 0.72 + 0.28 * (((h >> 8) % 10) / 10);
+          }
+        }
+        if (alpha > 0) {
+          octx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+          octx.fillRect(gx, gy, 1, 1);
+        }
+      }
     }
   }
-  ctx.closePath();
+  ditherEdgeCache.set(key, off);
+  return off;
 }
 
-function drawTexturedPaperTear(
+function drawTexturedDitherEdge(
   ctx: CanvasRenderingContext2D,
   neighborTile: TileId,
   sx: number,
@@ -1179,40 +1198,46 @@ function drawTexturedPaperTear(
   const img = getOrLoadImage(desc.sheet.src);
   if (!img) return;
 
-  let srcX = desc.sheet.sx;
-  let srcY = desc.sheet.sy;
-  let srcW = desc.sheet.sw;
-  let srcH = desc.sheet.sh;
-  if (desc.sheet.src === '/sprites/terrain.png') {
-    const col = Math.round(srcX / 64);
-    const row = Math.round(srcY / 64);
-    const swatch = getTerrainSwatchRect(img, col, row);
-    if (swatch) {
-      srcX = swatch.sx;
-      srcY = swatch.sy;
-      srcW = swatch.sw;
-      srcH = swatch.sh;
+  const cacheKey = `edge:${neighborTile}:${side}`;
+  let masked = ditherEdgeCache.get(cacheKey);
+  if (!masked) {
+    let srcX = desc.sheet.sx;
+    let srcY = desc.sheet.sy;
+    let srcW = desc.sheet.sw;
+    let srcH = desc.sheet.sh;
+    if (desc.sheet.src === '/sprites/terrain.png') {
+      const col = Math.round(srcX / 64);
+      const row = Math.round(srcY / 64);
+      const swatch = getTerrainSwatchRect(img, col, row);
+      if (swatch) {
+        srcX = swatch.sx;
+        srcY = swatch.sy;
+        srcW = swatch.sw;
+        srcH = swatch.sh;
+      }
     }
+
+    const out = document.createElement('canvas');
+    out.width = 64;
+    out.height = 64;
+    const octx = out.getContext('2d');
+    if (!octx) return;
+
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, 64, 64);
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(getDitheredMask(side), 0, 0, 64, 64);
+
+    ditherEdgeCache.set(cacheKey, out);
+    masked = out;
   }
 
-  ctx.save();
-  tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
-  ctx.clip();
-  ctx.drawImage(img, srcX, srcY, srcW, srcH, sx, sy, tileSizePx, tileSizePx);
-  ctx.restore();
-
-  // Subtle shadow along the torn edge for crisp layered depth
-  ctx.save();
-  tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
-  ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
-  ctx.lineWidth = 1.25;
-  ctx.stroke();
-  ctx.restore();
+  ctx.drawImage(masked, sx, sy, tileSizePx, tileSizePx);
 }
 
 /**
- * Draws textured "paper-tear" biome overlaps (using the neighbor's actual
- * terrain texture) and shoreline foam so biomes interlock organically.
+ * Draws pixel-dithered textured transitions between differing adjacent terrain
+ * tiles and shoreline foam (never between identical tiles).
  */
 export function drawTileTransitions(
   ctx: CanvasRenderingContext2D,
@@ -1229,28 +1254,27 @@ export function drawTileTransitions(
     { side: 'right', neighbor: n.right },
   ];
 
-  // 1. Shoreline foam where water meets land
+  // 1. Pixel-dithered shoreline foam where water meets land
   if (isWaterTile(tileId)) {
     for (const { side, neighbor } of sides) {
       if (!isWaterTile(neighbor)) {
         ctx.save();
-        tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
-        ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
-        ctx.fill();
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(getDitheredMask(side), sx, sy, tileSizePx, tileSizePx);
         ctx.restore();
       } else if (tileId === 'deep_water' && neighbor === 'water') {
-        drawTexturedPaperTear(ctx, 'water', sx, sy, tileSizePx, side);
+        drawTexturedDitherEdge(ctx, 'water', sx, sy, tileSizePx, side);
       }
     }
     return;
   }
 
-  // 2. Paper-tear textured overlap from any higher-priority neighbor tile
+  // 2. Pixel-dithered textured scatter from higher-priority differing neighbor
   const selfPriority = TILE_LAYER_PRIORITY[tileId];
   for (const { side, neighbor } of sides) {
     if (neighbor === tileId) continue;
     if (TILE_LAYER_PRIORITY[neighbor] > selfPriority) {
-      drawTexturedPaperTear(ctx, neighbor, sx, sy, tileSizePx, side);
+      drawTexturedDitherEdge(ctx, neighbor, sx, sy, tileSizePx, side);
     }
   }
 }
