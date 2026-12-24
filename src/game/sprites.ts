@@ -1046,8 +1046,20 @@ interface AnimatedSheetConfig {
 }
 
 const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = {
-  tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
-  elder_tiger: { src: '/sprites/tiger.png', cols: 4, rows: 4, layout: 'tiger_4x4' },
+  tiger: {
+    src: '/sprites/tiger_move.png',
+    attackSrc: '/sprites/tiger_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  elder_tiger: {
+    src: '/sprites/tiger_move.png',
+    attackSrc: '/sprites/tiger_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
   eagle: {
     src: '/sprites/eagle_move.png',
     attackSrc: '/sprites/eagle_attack.png',
