@@ -46,17 +46,17 @@ export interface SpriteDescriptor {
 }
 
 export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
-  // Ground tiles (16x16)
+  // Ground tiles (high-res 4x3 terrain.png)
   deep_water: {
     id: 'deep_water',
     gridSize: 16,
     placeholder: { bg: '#1d4ed8' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
-      sx: 16,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/terrain.png',
+      sx: 192,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   water: {
@@ -64,11 +64,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#3b82f6' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
-      sx: 0,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/terrain.png',
+      sx: 128,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   sand: {
@@ -76,11 +76,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#fde68a', border: '#fcd34d' },
     sheet: {
-      src: '/sprites/sand.png',
+      src: '/sprites/terrain.png',
       sx: 0,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   grass: {
@@ -88,11 +88,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#86efac', border: '#4ade80' },
     sheet: {
-      src: '/sprites/grass.png',
+      src: '/sprites/terrain.png',
       sx: 0,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   lush_grass: {
@@ -100,11 +100,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#4ade80', border: '#22c55e' },
     sheet: {
-      src: '/sprites/lush_grass.png',
-      sx: 0,
+      src: '/sprites/terrain.png',
+      sx: 64,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   forest_floor: {
@@ -112,11 +112,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#16a34a', border: '#15803d' },
     sheet: {
-      src: '/sprites/forest_floor.png',
-      sx: 0,
+      src: '/sprites/terrain.png',
+      sx: 128,
       sy: 0,
-      sw: 16,
-      sh: 16,
+      sw: 64,
+      sh: 64,
     },
   },
   desert_sand: {
@@ -124,11 +124,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#fbbf24' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
-      sx: 32,
-      sy: 0,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/terrain.png',
+      sx: 64,
+      sy: 64,
+      sw: 64,
+      sh: 64,
     },
   },
   snow: {
@@ -136,11 +136,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#e0f2fe' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
+      src: '/sprites/terrain.png',
       sx: 0,
-      sy: 16,
-      sw: 16,
-      sh: 16,
+      sy: 128,
+      sw: 64,
+      sh: 64,
     },
   },
   ice: {
@@ -148,11 +148,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#7dd3fc' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
-      sx: 16,
-      sy: 16,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/terrain.png',
+      sx: 64,
+      sy: 128,
+      sw: 64,
+      sh: 64,
     },
   },
   stone_path: {
@@ -160,11 +160,11 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     gridSize: 16,
     placeholder: { bg: '#d6d3d1' },
     sheet: {
-      src: '/sprites/tiles_extra.png',
-      sx: 32,
-      sy: 16,
-      sw: 16,
-      sh: 16,
+      src: '/sprites/terrain.png',
+      sx: 192,
+      sy: 0,
+      sw: 64,
+      sh: 64,
     },
   },
 
@@ -741,6 +741,76 @@ function getOrLoadImage(src: string): HTMLImageElement | null {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
+const terrainSwatchCache = new Map<string, SmartCellRect>();
+
+function getTerrainSwatchRect(
+  img: HTMLImageElement,
+  col: number,
+  row: number
+): SmartCellRect | null {
+  const key = `${img.src}:${col},${row}`;
+  const cached = terrainSwatchCache.get(key);
+  if (cached) return cached;
+
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  if (!w || !h) return null;
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.drawImage(img, 0, 0);
+  const data = octx.getImageData(0, 0, w, h).data;
+
+  const cellW = Math.floor(w / 4);
+  const cellH = Math.floor(h / 3);
+  const x0 = col * cellW;
+  const y0 = row * cellH;
+  const x1 = col === 3 ? w : x0 + cellW;
+  const y1 = row === 2 ? h : y0 + cellH;
+
+  let minX = x1;
+  let minY = y1;
+  let maxX = x0 - 1;
+  let maxY = y0 - 1;
+
+  for (let y = y0; y < y1; y++) {
+    const rowOff = y * w * 4;
+    for (let x = x0; x < x1; x++) {
+      const idx = rowOff + x * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      const a = data[idx + 3];
+      const isGutter = a <= 16 || (r > 246 && g > 246 && b > 246);
+      if (!isGutter) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  // Inset by 2px so white anti-aliased gutter edges never show
+  const inset = 2;
+  const rect: SmartCellRect =
+    maxX - minX > 12 && maxY - minY > 12
+      ? {
+          sx: minX + inset,
+          sy: minY + inset,
+          sw: maxX - minX + 1 - inset * 2,
+          sh: maxY - minY + 1 - inset * 2,
+        }
+      : { sx: x0, sy: y0, sw: cellW, sh: cellH };
+
+  terrainSwatchCache.set(key, rect);
+  return rect;
+}
+
 /**
  * Draws either the configured PNG sprite slice or the crisp rectangular placeholder.
  * Multi-tile-tall sprites (e.g. 2-block-tall trees) anchor at the bottom tile (px, py).
@@ -763,12 +833,27 @@ export function drawSprite(
   if (desc.sheet) {
     const img = getOrLoadImage(desc.sheet.src);
     if (img) {
+      let sx = desc.sheet.sx;
+      let sy = desc.sheet.sy;
+      let sw = desc.sheet.sw;
+      let sh = desc.sheet.sh;
+      if (desc.sheet.src === '/sprites/terrain.png') {
+        const col = Math.round(sx / 64);
+        const row = Math.round(sy / 64);
+        const swatch = getTerrainSwatchRect(img, col, row);
+        if (swatch) {
+          sx = swatch.sx;
+          sy = swatch.sy;
+          sw = swatch.sw;
+          sh = swatch.sh;
+        }
+      }
       ctx.drawImage(
         img,
-        desc.sheet.sx,
-        desc.sheet.sy,
-        desc.sheet.sw,
-        desc.sheet.sh,
+        sx,
+        sy,
+        sw,
+        sh,
         px,
         drawTopY,
         tileSizePx,
