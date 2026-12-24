@@ -64,6 +64,19 @@ function getEntityMeta(ent: WorldEntity) {
       attackDamage: b.attackDamage,
     };
   }
+  if (ent.kind === 'dune_lion') {
+    const b = BOSS_CATALOG.dune_lion;
+    return {
+      speed: b.speed,
+      chaseSpeed: b.chaseSpeed,
+      canSwim: false,
+      canFly: false,
+      hunts: ['deer', 'boar'] as CritterId[],
+      ambushPredator: false,
+      hostileInSurvival: true,
+      attackDamage: 18,
+    };
+  }
   const cId = ent.kind as CritterId;
   const def = CRITTER_CATALOG[cId];
   const stats = getCritterStats(cId);
@@ -172,7 +185,8 @@ export function updateEcosystem(
         const dist = Math.hypot(dx, dy) || 1;
         if (dist < 0.85) {
           if (ent.attackCooldown <= 0) {
-            const dmg = Math.max(14, stats.attackDamage);
+            const baseDmg = Math.max(16, stats.attackDamage);
+            const dmg = threat.isBoss ? Math.round(baseDmg * 1.25) : baseDmg;
             threat.hp = Math.max(0, threat.hp - dmg);
             ent.attackCooldown = 0.9;
             if (threat.hp <= 0) {
@@ -229,7 +243,7 @@ export function updateEcosystem(
             ent.specialTelegraph -= dt;
             if (ent.specialTelegraph <= 0) {
               ent.specialTelegraph = 0;
-              ent.specialCooldown = 4.5;
+              ent.specialCooldown = 3.2;
               const dx = ctx.playerX - ent.x;
               const dy = ctx.playerY - ent.y;
               const len = Math.hypot(dx, dy) || 1;
@@ -262,7 +276,7 @@ export function updateEcosystem(
         if (distToPlayer < hitRange) {
           if (ent.attackCooldown <= 0) {
             ctx.onPlayerDamaged(stats.attackDamage, ent.name);
-            ent.attackCooldown = 1.25;
+            ent.attackCooldown = ent.isBoss ? 0.95 : 1.25;
           }
         } else {
           const dx = ctx.playerX - ent.x;

@@ -426,8 +426,10 @@ export class InfiniteWorldGenerator {
       if (guardianKind) {
         const gt = tiles[7 * CHUNK_SIZE + 9];
         if (gt && !gt.solid) {
-          const isLion = guardianKind === 'dune_lion';
-          const gHp = isLion ? 120 : getCritterStats(guardianKind).maxHp;
+          const gHp =
+            guardianKind === 'dune_lion'
+              ? 120
+              : getCritterStats(guardianKind).maxHp;
           entities.push({
             id: `${key}:tribe_guardian`,
             kind: guardianKind,

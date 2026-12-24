@@ -1,4 +1,4 @@
-export const DAY_CYCLE_SECONDS = 120;
+export const DAY_CYCLE_SECONDS = 480;
 
 export interface LightSource {
   x: number;

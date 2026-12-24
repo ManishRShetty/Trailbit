@@ -106,6 +106,7 @@ export function GameView() {
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
   const lightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dayPhaseRef = useRef(0.32);
+  const lastKnifeSwingRef = useRef(0);
   const worldRef = useRef<InfiniteWorldGenerator | null>(null);
   const worldIdRef = useRef('world-1');
   const worldNameRef = useRef('Cozy World');
@@ -579,17 +580,38 @@ export function GameView() {
       }
 
       if (closest) {
+        const nowMs = performance.now();
+        if (nowMs - lastKnifeSwingRef.current < 480) {
+          return;
+        }
+        lastKnifeSwingRef.current = nowMs;
+
         sfx.playHit();
-        const knifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
+        const baseKnifeDmg = KNIFE_DAMAGE + collectedKeysRef.current.length * 5;
+        const hasSquadNearby =
+          closest.isBoss &&
+          candidates.some(
+            (c) =>
+              c.alive &&
+              c.tamed &&
+              Math.hypot(c.x - closest!.x, c.y - closest!.y) <= 6.5
+          );
+        const knifeDmg = closest.isBoss
+          ? Math.max(
+              6,
+              Math.round(baseKnifeDmg * (hasSquadNearby ? 0.75 : 0.45))
+            )
+          : baseKnifeDmg;
         closest.hp = Math.max(0, closest.hp - knifeDmg);
 
-        // Knockback away from player
+        // Knockback away from player (bosses resist heavy knockback so they can't be juggled)
         if (closest.hp > 0) {
           const kx = closest.x - playerRef.current.x;
           const ky = closest.y - playerRef.current.y;
           const kLen = Math.hypot(kx, ky) || 1;
-          const nx = closest.x + (kx / kLen) * 0.75;
-          const ny = closest.y + (ky / kLen) * 0.75;
+          const kbDist = closest.isBoss ? 0.15 : 0.75;
+          const nx = closest.x + (kx / kLen) * kbDist;
+          const ny = closest.y + (ky / kLen) * kbDist;
           const destTile = gen.getTile(Math.floor(nx), Math.floor(ny));
           if (!destTile.solid) {
             closest.x = nx;
@@ -657,10 +679,11 @@ export function GameView() {
           }
 
           closest.respawnTimer = closest.isTribe ? 45 : 25;
-          if (closest.isTribe) {
-            meatRef.current += 2;
+          if (closest.isTribe || closest.faction === 'tribe') {
+            const meatBonus = closest.isTribe ? 2 : 3;
+            meatRef.current += meatBonus;
             setMeatCount(meatRef.current);
-            showToast(`Defeated ${closest.name} (+2 Meat)!`);
+            showToast(`Defeated ${closest.name} (+${meatBonus} Meat)!`);
             return;
           }
           if (closest.kind === 'sheep') {
@@ -677,7 +700,13 @@ export function GameView() {
           tryAwardBed();
         } else {
           sfx.playFeed();
-          showToast(`Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP)`);
+          const squadHint =
+            closest.isBoss && !hasSquadNearby
+              ? ' — bring tamed animals!'
+              : '';
+          showToast(
+            `Hit ${closest.name} (${closest.hp}/${closest.maxHp} HP${squadHint})`
+          );
         }
         return;
       }
@@ -777,6 +806,10 @@ export function GameView() {
       }
       if (ent.isTribe) {
         showToast(`${ent.villagerRole || 'Tribe'}: "${ent.villagerLine || 'Leave our territory, outsider!'}"`);
+        return;
+      }
+      if (ent.faction === 'tribe') {
+        showToast(`${ent.name} growls fiercely to guard the tribe!`);
         return;
       }
       if (ent.isBoss && ent.bossId) {
