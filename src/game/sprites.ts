@@ -1103,6 +1103,14 @@ const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
   apex_hunter: 1.25,
 };
 
+export function hasAnimatedSheet(key: SpriteKey): boolean {
+  return Boolean(ANIMATED_ENTITY_SHEETS[key]);
+}
+
+export function getAnimatedSheetInfo(key: SpriteKey): AnimatedSheetConfig | null {
+  return ANIMATED_ENTITY_SHEETS[key] ?? null;
+}
+
 export function getEntityScale(key: SpriteKey): number {
   return ENTITY_RENDER_SCALE[key] ?? 1.0;
 }

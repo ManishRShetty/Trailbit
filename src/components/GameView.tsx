@@ -71,6 +71,7 @@ import {
   worldToChunk,
 } from '@/game/worldGen';
 import { ChatOverlay } from './ChatOverlay';
+import { DevAnimatorModal, DevSpawnKind } from './DevAnimatorModal';
 import { DiscoveryLogModal } from './DiscoveryLogModal';
 import { GameLauncher } from './GameLauncher';
 import { SquadBattleModal } from './SquadBattleModal';
@@ -188,6 +189,7 @@ export function GameView() {
   >({});
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [devOpen, setDevOpen] = useState(false);
   const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
   const [onlineCount, setOnlineCount] = useState(0);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -914,9 +916,16 @@ export function GameView() {
   // Keyboard listeners
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F9') {
+        e.preventDefault();
+        setDevOpen((prev) => !prev);
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (logOpen) {
+        if (devOpen) {
+          setDevOpen(false);
+        } else if (logOpen) {
           setLogOpen(false);
         } else {
           setMenuOpen((prev) => !prev);
@@ -963,7 +972,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [handleDash, handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
+  }, [devOpen, handleDash, handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically while playing
   useEffect(() => {
@@ -2312,6 +2321,17 @@ export function GameView() {
                 Placeholder Labels: {showLabels ? 'On' : 'Off'}
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setDevOpen(true);
+                }}
+                className="w-full rounded-xl border border-indigo-400/30 bg-indigo-500/20 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/30"
+              >
+                🛠️ Dev Animator (F9)
+              </button>
+
               <form
                 onSubmit={(e) => {
                   handleSeedSubmit(e);
@@ -2528,6 +2548,62 @@ export function GameView() {
         discoveries={discoveries}
         collectedKeys={collectedKeys}
         hunterDefeated={hunterDefeated}
+      />
+
+      {/* Developer Mode: Sprite & Animation Tester */}
+      <DevAnimatorModal
+        open={devOpen}
+        onClose={() => setDevOpen(false)}
+        onSpawnEntity={(kind: DevSpawnKind) => {
+          const gen = worldRef.current;
+          if (!gen) return;
+          const sx = playerRef.current.x + 2;
+          const sy = playerRef.current.y;
+          const { cx, cy } = worldToChunk(Math.floor(sx), Math.floor(sy));
+          const ch = gen.getChunk(cx, cy);
+          const isBoss = kind in BOSS_CATALOG;
+          const isVillager = kind === 'villager';
+          const isTribe = kind === 'tribe';
+          const hp = isBoss
+            ? BOSS_CATALOG[kind as BossId].maxHp
+            : isVillager || isTribe
+            ? 80
+            : getCritterStats(kind as CritterId).maxHp;
+          ch.entities.push({
+            id: `devspawn:${kind}:${Date.now()}`,
+            kind: isVillager || isTribe ? 'player' : kind,
+            name: isBoss
+              ? BOSS_CATALOG[kind as BossId].name
+              : isVillager
+              ? 'Dev Villager'
+              : isTribe
+              ? 'Dev Tribe Warrior'
+              : CRITTER_CATALOG[kind as CritterId].name,
+            x: sx,
+            y: sy,
+            homeX: sx,
+            homeY: sy,
+            vx: 0,
+            vy: 0,
+            facing: 'down',
+            state: 'idle',
+            stateTimer: 1,
+            alive: true,
+            respawnTimer: 0,
+            hp,
+            maxHp: hp,
+            friendship: 0,
+            tamed: false,
+            attackCooldown: 0,
+            isBoss,
+            bossId: isBoss ? (kind as BossId) : undefined,
+            isVillager,
+            isTribe,
+            faction: isVillager ? 'village' : isTribe ? 'tribe' : undefined,
+            villagerRole: isVillager ? 'Hunter' : isTribe ? 'Wild Tribe' : undefined,
+          });
+          showToast(`Dev spawned ${kind} nearby!`);
+        }}
       />
 
       {/* Subtle Seed Footer on Desktop */}
