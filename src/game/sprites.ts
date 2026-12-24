@@ -184,8 +184,8 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       src: '/sprites/oaktree.png',
       sx: 0,
       sy: 0,
-      sw: 16,
-      sh: 32,
+      sw: 48,
+      sh: 96,
     },
   },
   pine_tree: {
@@ -605,7 +605,7 @@ function findValleySplits(
   const splits = [0];
   for (let i = 1; i < parts; i++) {
     const expected = (i * total) / parts;
-    const win = Math.max(4, Math.floor((total / parts) * 0.38));
+    const win = Math.max(3, Math.floor((total / parts) * 0.16));
     const lo = Math.max(splits[i - 1] + 4, Math.floor(expected - win));
     const hi = Math.min(total - (parts - i) * 4, Math.ceil(expected + win));
 
@@ -672,7 +672,17 @@ function getSmartGrid(
   }
   const ySplits = findValleySplits(rowCounts, h, rows);
 
-  // 2. For each row, find vertical column splits & tight sprite bounds
+  // 2. Find global vertical column splits across the sheet so columns stay aligned
+  const colCounts = new Uint32Array(w);
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    for (let x = 0; x < w; x++) {
+      if (data[rowOff + x * 4 + 3] > 16) colCounts[x]++;
+    }
+  }
+  const xSplits = findValleySplits(colCounts, w, cols);
+
+  // 3. Extract tight sprite bounds per cell
   const cells: SmartCellRect[][] = [];
   let maxW = 1;
   let maxH = 1;
@@ -680,15 +690,6 @@ function getSmartGrid(
   for (let r = 0; r < rows; r++) {
     const y0 = ySplits[r];
     const y1 = ySplits[r + 1];
-    const colCounts = new Uint32Array(w);
-    for (let x = 0; x < w; x++) {
-      let cnt = 0;
-      for (let y = y0; y < y1; y++) {
-        if (data[(y * w + x) * 4 + 3] > 16) cnt++;
-      }
-      colCounts[x] = cnt;
-    }
-    const xSplits = findValleySplits(colCounts, w, cols);
 
     const rowCells: SmartCellRect[] = [];
     for (let c = 0; c < cols; c++) {
@@ -711,9 +712,9 @@ function getSmartGrid(
         }
       }
 
-      if (maxX >= minX && maxY >= minY) {
-        const sw = maxX - minX + 1;
-        const sh = maxY - minY + 1;
+      const sw = maxX >= minX ? maxX - minX + 1 : 0;
+      const sh = maxY >= minY ? maxY - minY + 1 : 0;
+      if (sw >= 10 && sh >= 10) {
         if (sw > maxW) maxW = sw;
         if (sh > maxH) maxH = sh;
         rowCells.push({ sx: minX, sy: minY, sw, sh });
@@ -1443,7 +1444,7 @@ export function drawEntitySprite(
       const cell = smartGrid?.cells[row]?.[col];
 
       ctx.save();
-      if (cell && smartGrid && cell.sw > 0 && cell.sh > 0) {
+      if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
         const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
         const dw = Math.round(cell.sw * fitScale);
         const dh = Math.round(cell.sh * fitScale);
