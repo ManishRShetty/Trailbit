@@ -53,6 +53,7 @@ import {
 } from '@/game/storage';
 import {
   BiomeId,
+  BossId,
   CritterId,
   DiscoveryEntry,
   GameMode,
