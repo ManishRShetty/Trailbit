@@ -961,12 +961,115 @@ export interface NeighborTiles {
 }
 
 const isWaterTile = (t: TileId) => t === 'water' || t === 'deep_water';
-const isLushTile = (t: TileId) =>
-  t === 'grass' || t === 'lush_grass' || t === 'forest_floor';
+
+const TILE_LAYER_PRIORITY: Record<TileId, number> = {
+  deep_water: 1,
+  water: 2,
+  sand: 3,
+  desert_sand: 4,
+  forest_floor: 5,
+  lush_grass: 6,
+  grass: 7,
+  snow: 8,
+  ice: 8,
+  stone_path: 9,
+};
+
+// Jagged "paper-tear" depth ratios (0..1 of tileSizePx) along an edge
+const PAPER_TEAR_PROFILE = [0.06, 0.22, 0.11, 0.29, 0.16, 0.25, 0.09, 0.27, 0.14, 0.06];
+
+function tracePaperTearPath(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  tileSizePx: number,
+  side: 'up' | 'down' | 'left' | 'right'
+): void {
+  const n = PAPER_TEAR_PROFILE.length - 1;
+  ctx.beginPath();
+  if (side === 'up') {
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + tileSizePx, sy);
+    for (let i = n; i >= 0; i--) {
+      const x = sx + (i / n) * tileSizePx;
+      const y = sy + PAPER_TEAR_PROFILE[i] * tileSizePx;
+      ctx.lineTo(x, y);
+    }
+  } else if (side === 'down') {
+    ctx.moveTo(sx, sy + tileSizePx);
+    ctx.lineTo(sx + tileSizePx, sy + tileSizePx);
+    for (let i = n; i >= 0; i--) {
+      const x = sx + (i / n) * tileSizePx;
+      const y = sy + tileSizePx - PAPER_TEAR_PROFILE[i] * tileSizePx;
+      ctx.lineTo(x, y);
+    }
+  } else if (side === 'left') {
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy + tileSizePx);
+    for (let i = n; i >= 0; i--) {
+      const y = sy + (i / n) * tileSizePx;
+      const x = sx + PAPER_TEAR_PROFILE[i] * tileSizePx;
+      ctx.lineTo(x, y);
+    }
+  } else {
+    ctx.moveTo(sx + tileSizePx, sy);
+    ctx.lineTo(sx + tileSizePx, sy + tileSizePx);
+    for (let i = n; i >= 0; i--) {
+      const y = sy + (i / n) * tileSizePx;
+      const x = sx + tileSizePx - PAPER_TEAR_PROFILE[i] * tileSizePx;
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.closePath();
+}
+
+function drawTexturedPaperTear(
+  ctx: CanvasRenderingContext2D,
+  neighborTile: TileId,
+  sx: number,
+  sy: number,
+  tileSizePx: number,
+  side: 'up' | 'down' | 'left' | 'right'
+): void {
+  const desc = SPRITE_REGISTRY[neighborTile];
+  if (!desc?.sheet) return;
+  const img = getOrLoadImage(desc.sheet.src);
+  if (!img) return;
+
+  let srcX = desc.sheet.sx;
+  let srcY = desc.sheet.sy;
+  let srcW = desc.sheet.sw;
+  let srcH = desc.sheet.sh;
+  if (desc.sheet.src === '/sprites/terrain.png') {
+    const col = Math.round(srcX / 64);
+    const row = Math.round(srcY / 64);
+    const swatch = getTerrainSwatchRect(img, col, row);
+    if (swatch) {
+      srcX = swatch.sx;
+      srcY = swatch.sy;
+      srcW = swatch.sw;
+      srcH = swatch.sh;
+    }
+  }
+
+  ctx.save();
+  tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
+  ctx.clip();
+  ctx.drawImage(img, srcX, srcY, srcW, srcH, sx, sy, tileSizePx, tileSizePx);
+  ctx.restore();
+
+  // Subtle shadow along the torn edge for crisp layered depth
+  ctx.save();
+  tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+  ctx.restore();
+}
 
 /**
- * Draws soft pixel-art shoreline foam and biome edge overhangs so adjacent
- * biomes blend naturally instead of meeting in harsh 90-degree squares.
+ * Draws textured "paper-tear" biome overlaps (using the neighbor's actual
+ * terrain texture) and shoreline foam so biomes interlock organically.
  */
 export function drawTileTransitions(
   ctx: CanvasRenderingContext2D,
@@ -976,67 +1079,36 @@ export function drawTileTransitions(
   tileSizePx: number,
   n: NeighborTiles
 ): void {
-  const edge = Math.max(4, Math.floor(tileSizePx * 0.12));
-  const step = Math.max(3, Math.floor(tileSizePx * 0.125));
+  const sides: { side: 'up' | 'down' | 'left' | 'right'; neighbor: TileId }[] = [
+    { side: 'up', neighbor: n.up },
+    { side: 'down', neighbor: n.down },
+    { side: 'left', neighbor: n.left },
+    { side: 'right', neighbor: n.right },
+  ];
 
-  // 1. Shoreline foam on water tiles touching non-water land
+  // 1. Shoreline foam where water meets land
   if (isWaterTile(tileId)) {
-    const drawFoam = (x: number, y: number, w: number, h: number) => {
-      ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
-      ctx.fillRect(x, y, w, h);
-    };
-    if (!isWaterTile(n.up)) drawFoam(sx, sy, tileSizePx, edge);
-    if (!isWaterTile(n.down)) drawFoam(sx, sy + tileSizePx - edge, tileSizePx, edge);
-    if (!isWaterTile(n.left)) drawFoam(sx, sy, edge, tileSizePx);
-    if (!isWaterTile(n.right)) drawFoam(sx + tileSizePx - edge, sy, edge, tileSizePx);
-
-    // Soft blend between deep_water and shallow water
-    if (tileId === 'deep_water') {
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
-      if (n.up === 'water') ctx.fillRect(sx, sy, tileSizePx, edge + 2);
-      if (n.down === 'water') ctx.fillRect(sx, sy + tileSizePx - edge - 2, tileSizePx, edge + 2);
-      if (n.left === 'water') ctx.fillRect(sx, sy, edge + 2, tileSizePx);
-      if (n.right === 'water') ctx.fillRect(sx + tileSizePx - edge - 2, sy, edge + 2, tileSizePx);
+    for (const { side, neighbor } of sides) {
+      if (!isWaterTile(neighbor)) {
+        ctx.save();
+        tracePaperTearPath(ctx, sx, sy, tileSizePx, side);
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+        ctx.fill();
+        ctx.restore();
+      } else if (tileId === 'deep_water' && neighbor === 'water') {
+        drawTexturedPaperTear(ctx, 'water', sx, sy, tileSizePx, side);
+      }
     }
     return;
   }
 
-  // 2. Grass/forest overhang onto sand or desert_sand
-  if (tileId === 'sand' || tileId === 'desert_sand') {
-    const drawFringe = (
-      side: 'up' | 'down' | 'left' | 'right',
-      color: string
-    ) => {
-      ctx.fillStyle = color;
-      for (let i = 0; i < tileSizePx; i += step * 2) {
-        const tooth = (i / (step * 2)) % 2 === 0 ? edge : Math.max(2, edge - 2);
-        if (side === 'up') ctx.fillRect(sx + i, sy, step * 2, tooth);
-        else if (side === 'down')
-          ctx.fillRect(sx + i, sy + tileSizePx - tooth, step * 2, tooth);
-        else if (side === 'left') ctx.fillRect(sx, sy + i, tooth, step * 2);
-        else ctx.fillRect(sx + tileSizePx - tooth, sy + i, tooth, step * 2);
-      }
-    };
-    const grassColor = 'rgba(74, 222, 128, 0.72)';
-    if (isLushTile(n.up)) drawFringe('up', grassColor);
-    if (isLushTile(n.down)) drawFringe('down', grassColor);
-    if (isLushTile(n.left)) drawFringe('left', grassColor);
-    if (isLushTile(n.right)) drawFringe('right', grassColor);
-
-    const snowColor = 'rgba(224, 242, 254, 0.78)';
-    if (n.up === 'snow') drawFringe('up', snowColor);
-    if (n.down === 'snow') drawFringe('down', snowColor);
-    if (n.left === 'snow') drawFringe('left', snowColor);
-    if (n.right === 'snow') drawFringe('right', snowColor);
-  }
-
-  // 3. Snow fringe onto grass
-  if (isLushTile(tileId)) {
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.7)';
-    if (n.up === 'snow') ctx.fillRect(sx, sy, tileSizePx, edge);
-    if (n.down === 'snow') ctx.fillRect(sx, sy + tileSizePx - edge, tileSizePx, edge);
-    if (n.left === 'snow') ctx.fillRect(sx, sy, edge, tileSizePx);
-    if (n.right === 'snow') ctx.fillRect(sx + tileSizePx - edge, sy, edge, tileSizePx);
+  // 2. Paper-tear textured overlap from any higher-priority neighbor tile
+  const selfPriority = TILE_LAYER_PRIORITY[tileId];
+  for (const { side, neighbor } of sides) {
+    if (neighbor === tileId) continue;
+    if (TILE_LAYER_PRIORITY[neighbor] > selfPriority) {
+      drawTexturedPaperTear(ctx, neighbor, sx, sy, tileSizePx, side);
+    }
   }
 }
 
