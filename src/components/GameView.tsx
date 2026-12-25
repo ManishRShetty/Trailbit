@@ -2065,36 +2065,44 @@ export function GameView() {
 
       {/* Top HUD */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
-        {/* Left: Logo on top, Biome & Coordinates below */}
+        {/* Left: Biome, Coordinates & Time HUD */}
         <div className="pointer-events-auto flex flex-col items-start gap-1.5">
-          <Image
-            src="/trailbitlogo.png"
-            alt="Trailbit"
-            width={40}
-            height={40}
-            unoptimized
-            className="rounded-lg drop-shadow-lg"
-          />
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3 py-1.5 backdrop-blur-md shadow-lg">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: biomeMeta.badgeColor }}
+          <div className="relative aspect-[3401/778] w-[310px] drop-shadow-lg sm:w-[410px]">
+            <Image
+              src="/cord_bg.png"
+              alt="Coordinates HUD"
+              fill
+              unoptimized
+              className="pointer-events-none object-contain select-none"
             />
-            <span className="text-xs font-bold tracking-tight sm:text-sm">
-              {biomeMeta.name}
-            </span>
-            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
-              {coords.x}, {coords.y}
-            </span>
-            <span className="rounded bg-slate-800/90 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200">
-              {timeBadge.icon} {timeBadge.label}
-            </span>
-            {isSwimming && (
-              <span className="rounded border border-sky-400/30 bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">
-                Swimming
+            {/* Biome Name on wooden plank */}
+            <div className="absolute top-[43%] right-[46%] bottom-[13%] left-[12%] flex items-center justify-center gap-1.5 px-1">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/40"
+                style={{ backgroundColor: biomeMeta.badgeColor }}
+              />
+              <span className="truncate text-[11px] font-extrabold tracking-tight text-amber-50 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] sm:text-xs">
+                {biomeMeta.name}
               </span>
-            )}
+            </div>
+            {/* Coordinates on parchment scroll */}
+            <div className="absolute top-[48%] right-[24.5%] bottom-[16%] left-[55.5%] flex items-center justify-center px-1">
+              <span className="truncate font-mono text-[10px] font-extrabold text-[#3f1d0b] sm:text-[11px]">
+                {coords.x}, {coords.y}
+              </span>
+            </div>
+            {/* Time of Day inside right recessed slot */}
+            <div className="absolute top-[47%] right-[4.5%] bottom-[16%] left-[84.5%] flex items-center justify-center px-0.5">
+              <span className="truncate text-[10px] font-bold text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] sm:text-[11px]">
+                {timeBadge.label}
+              </span>
+            </div>
           </div>
+          {isSwimming && (
+            <span className="rounded-lg border border-sky-400/30 bg-sky-900/80 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200 shadow">
+              Swimming
+            </span>
+          )}
         </div>
 
         {/* Right: Single Pause / Menu Button + Minimap & Key Compass */}
@@ -2219,9 +2227,9 @@ export function GameView() {
         <div className="pointer-events-auto flex items-center gap-2">
           {(
             [
-              { id: 'knife', src: '/ui/slot_knife.png', title: 'Knife (1)' },
-              { id: 'axe', src: '/ui/slot_axe.png', title: 'Axe (2)' },
-              { id: 'pickaxe', src: '/ui/slot_pickaxe.png', title: 'Pickaxe (3)' },
+              { id: 'knife', src: '/ui/slot_knife.png', keyNum: '1', title: 'Knife (1)' },
+              { id: 'axe', src: '/ui/slot_axe.png', keyNum: '2', title: 'Axe (2)' },
+              { id: 'pickaxe', src: '/ui/slot_pickaxe.png', keyNum: '3', title: 'Pickaxe (3)' },
             ] as const
           ).map((slot) => {
             const unlocked = unlockedTools.includes(slot.id);
@@ -2242,11 +2250,14 @@ export function GameView() {
                 <Image
                   src={slot.src}
                   alt={slot.title}
-                  width={58}
-                  height={58}
+                  width={62}
+                  height={62}
                   unoptimized
                   className="[image-rendering:pixelated]"
                 />
+                <span className="pointer-events-none absolute top-[19%] left-[17%] flex h-[22%] w-[22%] items-center justify-center font-mono text-[10px] font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                  {slot.keyNum}
+                </span>
                 {!unlocked && (
                   <span className="absolute inset-0 flex items-center justify-center text-lg drop-shadow">
                     🔒
