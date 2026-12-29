@@ -26,7 +26,12 @@ interface GameLauncherProps {
   onCreateWorld: (name: string, numericSeed: string, mode: GameMode) => void;
   onDeleteWorld: (worldId: string) => void;
   onClearAllWorlds: () => void;
-  onJoinMultiplayer: (roomCode: string, numericSeed: string, name: string) => void;
+  onJoinMultiplayer: (
+    roomCode: string,
+    numericSeed: string,
+    name: string,
+    wsUrlOverride?: string
+  ) => void;
   onUpdateSettings: (next: GameSettings) => void;
 }
 
@@ -49,6 +54,7 @@ export function GameLauncher({
   const [mpName, setMpName] = useState('Explorer');
   const [mpRoom, setMpRoom] = useState('public');
   const [mpSeed, setMpSeed] = useState(() => generateNumericSeed());
+  const [lanHost, setLanHost] = useState(settings.wsUrlOverride || '');
 
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -94,12 +100,26 @@ export function GameLauncher({
     onCreateWorld(cleanName, numericSeed, newMode);
   };
 
+  const normalizeWsUrl = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('ws://') || trimmed.startsWith('wss://')) {
+      return trimmed;
+    }
+    return trimmed.includes(':') ? `ws://${trimmed}` : `ws://${trimmed}:3001`;
+  };
+
   const handleJoinMpSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizedWs = normalizeWsUrl(lanHost);
+    if (normalizedWs !== (settings.wsUrlOverride || '')) {
+      onUpdateSettings({ ...settings, wsUrlOverride: normalizedWs });
+    }
     onJoinMultiplayer(
       mpRoom.trim() || 'public',
       sanitizeNumericSeed(mpSeed),
-      mpName.trim() || 'Explorer'
+      mpName.trim() || 'Explorer',
+      normalizedWs
     );
   };
 
@@ -373,6 +393,21 @@ export function GameLauncher({
                 placeholder="Numeric seed..."
                 className="rounded-xl bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
               />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-slate-300">
+                LAN Host IP / Server URL (same Wi-Fi)
+              </label>
+              <input
+                type="text"
+                value={lanHost}
+                onChange={(e) => setLanHost(e.target.value)}
+                placeholder="e.g. 192.168.1.15 (blank = localhost)"
+                className="rounded-xl bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-emerald-400"
+              />
+              <span className="text-[10px] text-slate-400">
+                Host PC runs <code className="text-emerald-300">node server/ws-server.mjs</code> — friends on the same Wi-Fi enter that PC&apos;s IPv4 address.
+              </span>
             </div>
             <button
               type="submit"

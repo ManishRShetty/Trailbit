@@ -1878,8 +1878,15 @@ export function GameView() {
   const handleLauncherJoinMultiplayer = (
     room: string,
     numericSeed: string,
-    username: string
+    username: string,
+    wsUrlOverride?: string
   ) => {
+    if (wsUrlOverride !== undefined) {
+      const nextSettings = { ...settingsRef.current, wsUrlOverride };
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+      saveSettings(nextSettings);
+    }
     const id = `world-${Date.now()}`;
     inLauncherRef.current = false;
     setInLauncher(false);
