@@ -948,6 +948,7 @@ export function GameView() {
       }
       const key = e.key.toLowerCase();
       keysRef.current[key] = true;
+      if (e.repeat) return;
       if (key === 'e') {
         e.preventDefault();
         handleInteract();
