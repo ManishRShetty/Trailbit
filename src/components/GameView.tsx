@@ -79,6 +79,7 @@ import { ChatOverlay } from './ChatOverlay';
 import { DevAnimatorModal, DevSpawnKind } from './DevAnimatorModal';
 import { DiscoveryLogModal } from './DiscoveryLogModal';
 import { GameLauncher } from './GameLauncher';
+import { NoParkSplash } from './NoParkSplash';
 import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 
@@ -168,6 +169,7 @@ export function GameView() {
   const [seed, setSeed] = useState('1048576');
   const [seedInput, setSeedInput] = useState('1048576');
   const [inLauncher, setInLauncher] = useState(true);
+  const [showSplash, setShowSplash] = useState(true);
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [worlds, setWorlds] = useState<SaveState[]>([]);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -2033,6 +2035,7 @@ export function GameView() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
+      {showSplash && <NoParkSplash onComplete={() => setShowSplash(false)} />}
       {/* Fullscreen Pixel Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full" />
 

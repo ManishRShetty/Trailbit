@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export interface NoParkSplashProps {
     /** Called when the ~5s splash sequence finishes */
@@ -27,82 +27,83 @@ export interface NoParkSplashProps {
 export function NoParkSplash({
     onComplete,
     subtitle = "PRESENTS",
-    audioSrc = "/assets/nopark-splash.mp4",
-    spinAudioSrc = "/assets/nopark-woosh.mp3",
+    // audioSrc = "/assets/nopark-splash.mp4",
+    // spinAudioSrc = "/assets/nopark-woosh.mp3",
     backgroundColor = "#08090d",
     zIndex = 99999,
 }: NoParkSplashProps) {
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const spinAudioRef = useRef<HTMLAudioElement | null>(null);
-    const spinBufferRef = useRef<{ ctx: AudioContext; buffer: AudioBuffer; offset: number } | null>(
-        null
-    );
+    // Sound disabled for now — uncomment audio refs/effects below when adding splash audio files
+    // const audioRef = useRef<HTMLAudioElement | null>(null);
+    // const spinAudioRef = useRef<HTMLAudioElement | null>(null);
+    // const spinBufferRef = useRef<{ ctx: AudioContext; buffer: AudioBuffer; offset: number } | null>(
+    //     null
+    // );
     const [phase, setPhase] = useState<
         "join" | "split" | "spin" | "assemble" | "hold" | "fadeout" | "done"
     >("join");
 
-    // Preload and decode spin audio so it triggers with zero latency & zero leading silence
-    useEffect(() => {
-        if (!spinAudioSrc || typeof window === "undefined") return;
-        let cancelled = false;
-        const AudioCtx =
-            window.AudioContext ||
-            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-
-        const ctx = new AudioCtx();
-        fetch(spinAudioSrc)
-            .then((res) => res.arrayBuffer())
-            .then((buf) => ctx.decodeAudioData(buf))
-            .then((decoded) => {
-                if (cancelled) return;
-                // Find first non-silent sample (> 0.015) to skip any MP3 leading silence
-                const data = decoded.getChannelData(0);
-                let firstSample = 0;
-                for (let i = 0; i < data.length; i++) {
-                    if (Math.abs(data[i]) > 0.015) {
-                        firstSample = i;
-                        break;
-                    }
-                }
-                const offset = firstSample / decoded.sampleRate;
-                spinBufferRef.current = { ctx, buffer: decoded, offset };
-            })
-            .catch(() => { });
-
-        return () => {
-            cancelled = true;
-            ctx.close().catch(() => { });
-        };
-    }, [spinAudioSrc]);
+    // // Preload and decode spin audio so it triggers with zero latency & zero leading silence
+    // useEffect(() => {
+    //     if (!spinAudioSrc || typeof window === "undefined") return;
+    //     let cancelled = false;
+    //     const AudioCtx =
+    //         window.AudioContext ||
+    //         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    //     if (!AudioCtx) return;
+    //
+    //     const ctx = new AudioCtx();
+    //     fetch(spinAudioSrc)
+    //         .then((res) => res.arrayBuffer())
+    //         .then((buf) => ctx.decodeAudioData(buf))
+    //         .then((decoded) => {
+    //             if (cancelled) return;
+    //             // Find first non-silent sample (> 0.015) to skip any MP3 leading silence
+    //             const data = decoded.getChannelData(0);
+    //             let firstSample = 0;
+    //             for (let i = 0; i < data.length; i++) {
+    //                 if (Math.abs(data[i]) > 0.015) {
+    //                     firstSample = i;
+    //                     break;
+    //                 }
+    //             }
+    //             const offset = firstSample / decoded.sampleRate;
+    //             spinBufferRef.current = { ctx, buffer: decoded, offset };
+    //         })
+    //         .catch(() => { });
+    //
+    //     return () => {
+    //         cancelled = true;
+    //         ctx.close().catch(() => { });
+    //     };
+    // }, [spinAudioSrc]);
 
     useEffect(() => {
         const timers = [
             window.setTimeout(() => setPhase("split"), 350),
             window.setTimeout(() => {
                 setPhase("spin");
-                const decoded = spinBufferRef.current;
-                if (decoded) {
-                    if (decoded.ctx.state === "suspended") {
-                        decoded.ctx.resume().catch(() => { });
-                    }
-                    const src = decoded.ctx.createBufferSource();
-                    src.buffer = decoded.buffer;
-                    src.connect(decoded.ctx.destination);
-                    src.start(0, decoded.offset, 1);
-                } else if (spinAudioRef.current) {
-                    spinAudioRef.current.currentTime = 0;
-                    spinAudioRef.current.play().catch(() => { });
-                    window.setTimeout(() => spinAudioRef.current?.pause(), 1000);
-                }
+                // const decoded = spinBufferRef.current;
+                // if (decoded) {
+                //     if (decoded.ctx.state === "suspended") {
+                //         decoded.ctx.resume().catch(() => { });
+                //     }
+                //     const src = decoded.ctx.createBufferSource();
+                //     src.buffer = decoded.buffer;
+                //     src.connect(decoded.ctx.destination);
+                //     src.start(0, decoded.offset, 1);
+                // } else if (spinAudioRef.current) {
+                //     spinAudioRef.current.currentTime = 0;
+                //     spinAudioRef.current.play().catch(() => { });
+                //     window.setTimeout(() => spinAudioRef.current?.pause(), 1000);
+                // }
             }, 700),
             window.setTimeout(() => {
                 setPhase("assemble");
-                if (audioRef.current) {
-                    audioRef.current.currentTime = 0;
-                    audioRef.current.volume = 1;
-                    audioRef.current.play().catch(() => { });
-                }
+                // if (audioRef.current) {
+                //     audioRef.current.currentTime = 0;
+                //     audioRef.current.volume = 1;
+                //     audioRef.current.play().catch(() => { });
+                // }
             }, 1650),
             window.setTimeout(() => setPhase("hold"), 2700),
             window.setTimeout(() => setPhase("fadeout"), 4300),
@@ -264,8 +265,8 @@ export function NoParkSplash({
         }
       `}</style>
 
-            {audioSrc && <audio ref={audioRef} src={audioSrc} preload="auto" />}
-            {spinAudioSrc && <audio ref={spinAudioRef} src={spinAudioSrc} preload="auto" />}
+            {/* {audioSrc && <audio ref={audioRef} src={audioSrc} preload="auto" />} */}
+            {/* {spinAudioSrc && <audio ref={spinAudioRef} src={spinAudioSrc} preload="auto" />} */}
 
             <div className="np-splash-stage">
                 <svg
