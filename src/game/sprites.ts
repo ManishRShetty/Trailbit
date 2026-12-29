@@ -1896,11 +1896,16 @@ export function drawPlayerSprite(
   anim: PlayerAnimState,
   showLabels = true,
   moveSrc = '/sprites/player_move.png',
-  attackSrc = '/sprites/player_attack.png'
+  attackSrc = '/sprites/player_attack.png',
+  swimSrc = '/sprites/player_swim.png'
 ): void {
   const baseImg = getOrLoadImage(moveSrc);
   const attackImg = anim.swinging ? getOrLoadImage(attackSrc) : null;
-  const img = attackImg ?? baseImg;
+  const swimImg =
+    anim.swimming && !anim.swinging && moveSrc === '/sprites/player_move.png'
+      ? getOrLoadImage(swimSrc)
+      : null;
+  const img = attackImg ?? swimImg ?? baseImg;
   if (!img) {
     drawSprite(ctx, 'player', px, py, tileSizePx, showLabels);
     return;
@@ -1908,7 +1913,12 @@ export function drawPlayerSprite(
 
   const drawSize = Math.round(tileSizePx * 1.12);
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
-  const drawY = Math.round(py + tileSizePx - drawSize);
+  const bobY = anim.swimming
+    ? Math.round(
+        Math.sin(anim.timeSec * 4) * Math.max(1.5, tileSizePx * 0.03)
+      )
+    : 0;
+  const drawY = Math.round(py + tileSizePx - drawSize) + bobY;
 
   const dirRow =
     anim.facing === 'down'
@@ -1924,6 +1934,14 @@ export function drawPlayerSprite(
   if (attackImg && anim.swinging) {
     row = dirRow;
     col = Math.floor(anim.timeSec * 12) % 6;
+  } else if (swimImg && anim.swimming) {
+    if (anim.moving) {
+      row = dirRow;
+      col = Math.floor(anim.timeSec * 8) % 6;
+    } else {
+      row = 4;
+      col = dirRow;
+    }
   } else if (anim.moving || anim.swimming) {
     row = dirRow;
     col = Math.floor(anim.timeSec * (anim.swimming ? 6 : 10)) % 6;
@@ -1933,8 +1951,8 @@ export function drawPlayerSprite(
   const cell = smartGrid?.cells[row]?.[col];
 
   ctx.save();
-  if (anim.swimming) {
-    // Submerge lower legs underwater
+  if (anim.swimming && !swimImg) {
+    // Submerge lower legs underwater when no dedicated swim sheet is used
     ctx.beginPath();
     ctx.rect(drawX, drawY, drawSize, Math.round(drawSize * 0.72));
     ctx.clip();
@@ -1944,7 +1962,11 @@ export function drawPlayerSprite(
     const dw = Math.round(cell.sw * fitScale);
     const dh = Math.round(cell.sh * fitScale);
     const dx = Math.round(drawX + (drawSize - dw) / 2);
-    const dy = Math.round(drawY + drawSize - dh);
+    const dy = Math.round(
+      swimImg
+        ? drawY + (drawSize - dh) * 0.75
+        : drawY + drawSize - dh
+    );
     ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
   } else {
     const frameW = Math.floor(img.naturalWidth / 6) || 128;
@@ -2054,6 +2076,15 @@ export function getEntityScale(key: SpriteKey): number {
  * Draws an animated 4x4 sprite sheet for animals/bosses if configured,
  * otherwise falls back to the static sprite or rectangular placeholder.
  */
+const AQUATIC_CREATURES = new Set<SpriteKey>([
+  'abyssal_shark',
+  'giant_crocodile',
+  'duck',
+  'turtle',
+  'penguin',
+  'crab',
+]);
+
 export function drawEntitySprite(
   ctx: CanvasRenderingContext2D,
   ent: WorldEntity,
@@ -2062,7 +2093,8 @@ export function drawEntitySprite(
   tileSizePx: number,
   timeSec: number,
   showLabels = true,
-  shadowOnly?: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
+  shadowOnly?: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
+  inWater = false
 ): void {
   if (ent.isVillager || ent.isTribe) {
     const moveSrc = ent.isTribe
@@ -2096,7 +2128,7 @@ export function drawEntitySprite(
       {
         facing: ent.facing,
         moving: isMoving,
-        swimming: false,
+        swimming: inWater,
         swinging: isAttacking,
         timeSec,
       },
@@ -2110,7 +2142,14 @@ export function drawEntitySprite(
   const scale = getEntityScale(ent.kind);
   const drawSize = Math.round(tileSizePx * scale);
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
-  const drawY = Math.round(py + tileSizePx - drawSize);
+  const submergeLand = inWater && !shadowOnly && !AQUATIC_CREATURES.has(ent.kind);
+  const bobY = submergeLand
+    ? Math.round(
+        Math.sin(timeSec * 4.5 + ent.x + ent.y) *
+          Math.max(1.5, tileSizePx * 0.035)
+      )
+    : 0;
+  const drawY = Math.round(py + tileSizePx - drawSize) + bobY;
 
   const sheetCfg = ANIMATED_ENTITY_SHEETS[ent.kind];
   const baseImg = sheetCfg ? getOrLoadImage(sheetCfg.src) : null;
@@ -2301,6 +2340,11 @@ export function drawEntitySprite(
   }
 
   ctx.save();
+  if (submergeLand) {
+    ctx.beginPath();
+    ctx.rect(drawX, drawY, drawSize, Math.round(drawSize * 0.72));
+    ctx.clip();
+  }
   if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
     const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
     const dw = Math.round(cell.sw * fitScale);

@@ -431,7 +431,7 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                 {
                   facing: dir,
                   moving,
-                  swimming: false,
+                  swimming: backdrop === 'water',
                   swinging: state === 'chase' || state === 'attack_player',
                   timeSec: simTimeRef.current,
                 },
@@ -809,7 +809,15 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
                     onClick={handleCopyHitboxCode}
                     className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500"
                   >
-                    {copiedHitboxes ? 'Copied!' : 'Copy Code'}
+                    {(() => {
+                      const count = Object.keys(getAllHitboxOverrides()).length;
+                      if (copiedHitboxes) {
+                        return count > 0 ? `Copied All (${count})!` : 'Copied!';
+                      }
+                      return count > 0
+                        ? `Copy All Changes (${count})`
+                        : 'Copy Current';
+                    })()}
                   </button>
                   <button
                     type="button"

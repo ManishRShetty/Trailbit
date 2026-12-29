@@ -1437,20 +1437,6 @@ export function GameView() {
                 )
               );
             }
-            if (!entInWater || canFly) {
-              shadowDraws.push(() =>
-                drawEntitySprite(
-                  ctx,
-                  ent,
-                  sx,
-                  sy,
-                  tilePx,
-                  timeSec,
-                  false,
-                  shadowVec
-                )
-              );
-            }
             renderables.push({
               sortY: ent.y,
               draw: () => {
@@ -1464,7 +1450,9 @@ export function GameView() {
                   sy,
                   tilePx,
                   timeSec,
-                  showLabelsRef.current
+                  showLabelsRef.current,
+                  undefined,
+                  entInWater && !canFly
                 );
                 drawAnimalOverlays(ctx, sx, sy, tilePx, ent);
               },
