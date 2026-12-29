@@ -919,6 +919,120 @@ function getTerrainSwatchRect(
   return rect;
 }
 
+const seamlessWaterCache = new Map<string, HTMLCanvasElement>();
+
+function getSeamlessWaterCanvas(
+  img: HTMLImageElement,
+  tileId: TileId,
+  col: number,
+  row: number
+): HTMLCanvasElement | null {
+  const key = `water:${tileId}:${img.src}`;
+  const cached = seamlessWaterCache.get(key);
+  if (cached) return cached;
+
+  const swatch = getTerrainSwatchRect(img, col, row);
+  if (!swatch) return null;
+
+  const size = 64;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(
+    img,
+    swatch.sx,
+    swatch.sy,
+    swatch.sw,
+    swatch.sh,
+    0,
+    0,
+    size,
+    size
+  );
+
+  // Normalize per-row average brightness so vertical tiling has zero light/dark banding
+  const imgData = octx.getImageData(0, 0, size, size);
+  const d = imgData.data;
+  const rowAvgR = new Float32Array(size);
+  const rowAvgG = new Float32Array(size);
+  const rowAvgB = new Float32Array(size);
+  let meanR = 0;
+  let meanG = 0;
+  let meanB = 0;
+
+  for (let y = 0; y < size; y++) {
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      sr += d[idx];
+      sg += d[idx + 1];
+      sb += d[idx + 2];
+    }
+    rowAvgR[y] = sr / size;
+    rowAvgG[y] = sg / size;
+    rowAvgB[y] = sb / size;
+    meanR += rowAvgR[y];
+    meanG += rowAvgG[y];
+    meanB += rowAvgB[y];
+  }
+  meanR /= size;
+  meanG /= size;
+  meanB /= size;
+
+  for (let y = 0; y < size; y++) {
+    const dr = meanR - rowAvgR[y];
+    const dg = meanG - rowAvgG[y];
+    const db = meanB - rowAvgB[y];
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.max(0, Math.min(255, Math.round(d[idx] + dr)));
+      d[idx + 1] = Math.max(0, Math.min(255, Math.round(d[idx + 1] + dg)));
+      d[idx + 2] = Math.max(0, Math.min(255, Math.round(d[idx + 2] + db)));
+    }
+  }
+  octx.putImageData(imgData, 0, 0);
+
+  seamlessWaterCache.set(key, off);
+  return off;
+}
+
+export function drawWaterWaveShimmer(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  tileSizePx: number,
+  tx: number,
+  ty: number,
+  timeSec: number,
+  isDeep: boolean
+): void {
+  const phase = timeSec * 1.4 + tx * 0.85 + ty * 1.3;
+  const wave1 = Math.sin(phase);
+  const wave2 = Math.cos(phase * 0.8 + 1.7);
+  const unit = Math.max(2, Math.round(tileSizePx * 0.04));
+
+  ctx.save();
+  ctx.fillStyle = isDeep
+    ? 'rgba(125, 211, 252, 0.16)'
+    : 'rgba(224, 242, 254, 0.24)';
+  const w1 = Math.round(tileSizePx * 0.24);
+  const x1 = Math.round(sx + tileSizePx * (0.28 + wave1 * 0.12));
+  const y1 = Math.round(sy + tileSizePx * 0.28);
+  ctx.fillRect(x1, y1, w1, unit);
+
+  const w2 = Math.round(tileSizePx * 0.18);
+  const x2 = Math.round(sx + tileSizePx * (0.52 + wave2 * 0.12));
+  const y2 = Math.round(sy + tileSizePx * 0.68);
+  ctx.fillRect(x2, y2, w2, unit);
+  ctx.restore();
+}
+
 /**
  * Draws either the configured PNG sprite slice or the crisp rectangular placeholder.
  * Multi-tile-tall sprites (e.g. 2-block-tall trees) anchor at the bottom tile (px, py).
@@ -929,7 +1043,8 @@ export function drawSprite(
   px: number,
   py: number,
   tileSizePx: number,
-  showLabels = true
+  showLabels = true,
+  mirrorFlip?: { flipX: boolean; flipY: boolean }
 ): void {
   const desc = SPRITE_REGISTRY[key];
   if (!desc) return;
@@ -985,6 +1100,24 @@ export function drawSprite(
       if (desc.sheet.src === '/sprites/terrain.png') {
         const col = Math.round(sx / 64);
         const row = Math.round(sy / 64);
+        if (key === 'water' || key === 'deep_water') {
+          const waterCanvas = getSeamlessWaterCanvas(img, key, col, row);
+          if (waterCanvas) {
+            if (mirrorFlip && (mirrorFlip.flipX || mirrorFlip.flipY)) {
+              ctx.save();
+              ctx.translate(
+                mirrorFlip.flipX ? px + tileSizePx : px,
+                mirrorFlip.flipY ? drawTopY + totalHeightPx : drawTopY
+              );
+              ctx.scale(mirrorFlip.flipX ? -1 : 1, mirrorFlip.flipY ? -1 : 1);
+              ctx.drawImage(waterCanvas, 0, 0, tileSizePx, totalHeightPx);
+              ctx.restore();
+            } else {
+              ctx.drawImage(waterCanvas, px, drawTopY, tileSizePx, totalHeightPx);
+            }
+            return;
+          }
+        }
         const swatch = getTerrainSwatchRect(img, col, row);
         if (swatch) {
           sx = swatch.sx;
@@ -1214,34 +1347,59 @@ export function drawPlayerShadow(
   facing: 'up' | 'down' | 'left' | 'right',
   moving: boolean,
   timeSec: number,
-  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
+  shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
+  moveSrc = '/sprites/player_move.png'
 ): void {
-  const img = getOrLoadImage('/sprites/player.png');
+  const img = getOrLoadImage(moveSrc);
   const sil = img ? getSilhouetteImage(img) : null;
   if (!sil || !img) {
     drawForegroundShadow(ctx, px, py, tileSizePx, shadow, 0.82, 1);
     return;
   }
-  const frameW = Math.floor(img.naturalWidth / 4) || 32;
-  const frameH = Math.floor(img.naturalHeight / 4) || 32;
-  let row = 0;
-  if (facing === 'up') row = 1;
-  else if (facing === 'left') row = 2;
-  else if (facing === 'right') row = 3;
-  const col = moving ? Math.floor(timeSec * 8) % 4 : 0;
-  drawProjectedSilhouette(
-    ctx,
-    sil,
-    col * frameW,
-    row * frameH,
-    frameW,
-    frameH,
-    px + tileSizePx / 2,
-    py + tileSizePx * 0.87,
-    tileSizePx,
-    tileSizePx,
-    shadow
-  );
+  const drawSize = Math.round(tileSizePx * 1.12);
+  const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
+  const drawY = Math.round(py + tileSizePx - drawSize);
+  const dirRow =
+    facing === 'down' ? 0 : facing === 'left' ? 1 : facing === 'right' ? 2 : 3;
+  const row = moving ? dirRow : 4;
+  const col = moving ? Math.floor(timeSec * 10) % 6 : dirRow;
+  const smartGrid = getSmartGrid(img, 6, 5);
+  const cell = smartGrid?.cells[row]?.[col];
+
+  if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
+    const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
+    const dw = Math.round(cell.sw * fitScale);
+    const dh = Math.round(cell.sh * fitScale);
+    drawProjectedSilhouette(
+      ctx,
+      sil,
+      cell.sx,
+      cell.sy,
+      cell.sw,
+      cell.sh,
+      drawX + drawSize / 2,
+      drawY + drawSize * 0.87,
+      dw,
+      dh,
+      shadow
+    );
+  } else {
+    const frameW = Math.floor(img.naturalWidth / 6) || 128;
+    const frameH = Math.floor(img.naturalHeight / 5) || 128;
+    drawProjectedSilhouette(
+      ctx,
+      sil,
+      col * frameW,
+      row * frameH,
+      frameW,
+      frameH,
+      drawX + drawSize / 2,
+      drawY + drawSize * 0.87,
+      drawSize,
+      drawSize,
+      shadow
+    );
+  }
 }
 
 export function drawSwimRipple(
@@ -1474,12 +1632,40 @@ export function drawTileTransitions(
         const mask = getDitheredMask(side);
         if (mask) {
           ctx.save();
-          ctx.globalAlpha = 0.72;
+          ctx.globalAlpha = 0.65;
           ctx.drawImage(mask, sx, sy, tileSizePx, tileSizePx);
           ctx.restore();
         }
       } else if (tileId === 'deep_water' && neighbor === 'water') {
         drawTexturedDitherEdge(ctx, 'water', sx, sy, tileSizePx, side);
+      }
+    }
+    const waterDiagCorners: {
+      diag?: TileId;
+      vAdj: TileId;
+      hAdj: TileId;
+      vSide: 'up' | 'down';
+      hSide: 'left' | 'right';
+    }[] = [
+      { diag: n.upLeft, vAdj: n.up, hAdj: n.left, vSide: 'up', hSide: 'left' },
+      { diag: n.upRight, vAdj: n.up, hAdj: n.right, vSide: 'up', hSide: 'right' },
+      { diag: n.downLeft, vAdj: n.down, hAdj: n.left, vSide: 'down', hSide: 'left' },
+      { diag: n.downRight, vAdj: n.down, hAdj: n.right, vSide: 'down', hSide: 'right' },
+    ];
+    for (const c of waterDiagCorners) {
+      if (
+        c.diag &&
+        !isWaterTile(c.diag) &&
+        isWaterTile(c.vAdj) &&
+        isWaterTile(c.hAdj)
+      ) {
+        const cMask = getDitheredCornerMask(c.vSide, c.hSide);
+        if (cMask) {
+          ctx.save();
+          ctx.globalAlpha = 0.65;
+          ctx.drawImage(cMask, sx, sy, tileSizePx, tileSizePx);
+          ctx.restore();
+        }
       }
     }
     return;
@@ -1699,8 +1885,8 @@ export interface PlayerAnimState {
 }
 
 /**
- * Draws the animated 16-bit player from /sprites/player.png (4x4 grid, e.g. 128x128 -> 32x32 frames).
- * Row 0: Down | Row 1: Up | Row 2: Left (mirrored for Right) | Row 3: Swing Down, Swing Left, Swim 1, Swim 2
+ * Draws an animated 6x5 human sprite sheet (player, villager, or tribe warrior)
+ * using smart-grid trimming and optional attack sheet.
  */
 export function drawPlayerSprite(
   ctx: CanvasRenderingContext2D,
@@ -1708,53 +1894,72 @@ export function drawPlayerSprite(
   py: number,
   tileSizePx: number,
   anim: PlayerAnimState,
-  showLabels = true
+  showLabels = true,
+  moveSrc = '/sprites/player_move.png',
+  attackSrc = '/sprites/player_attack.png'
 ): void {
-  const img = getOrLoadImage('/sprites/player.png');
+  const baseImg = getOrLoadImage(moveSrc);
+  const attackImg = anim.swinging ? getOrLoadImage(attackSrc) : null;
+  const img = attackImg ?? baseImg;
   if (!img) {
     drawSprite(ctx, 'player', px, py, tileSizePx, showLabels);
     return;
   }
 
-  const frameW = Math.floor(img.naturalWidth / 4) || 32;
-  const frameH = Math.floor(img.naturalHeight / 4) || 32;
+  const drawSize = Math.round(tileSizePx * 1.12);
+  const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
+  const drawY = Math.round(py + tileSizePx - drawSize);
 
-  let col = 0;
-  let row = 0;
-  let flipX = false;
+  const dirRow =
+    anim.facing === 'down'
+      ? 0
+      : anim.facing === 'left'
+        ? 1
+        : anim.facing === 'right'
+          ? 2
+          : 3;
 
-  if (anim.swimming) {
-    row = 3;
-    col = Math.floor(anim.timeSec * 3.5) % 2 === 0 ? 2 : 3;
-    flipX = anim.facing === 'right';
-  } else if (anim.swinging) {
-    row = 3;
-    if (anim.facing === 'down' || anim.facing === 'up') {
-      col = 0;
-    } else {
-      col = 1;
-      flipX = anim.facing === 'right';
-    }
-  } else {
-    if (anim.facing === 'down') row = 0;
-    else if (anim.facing === 'up') row = 1;
-    else {
-      row = 2;
-      flipX = anim.facing === 'right';
-    }
-    col = anim.moving ? Math.floor(anim.timeSec * 8) % 4 : 0;
+  let row = 4;
+  let col = dirRow;
+  if (attackImg && anim.swinging) {
+    row = dirRow;
+    col = Math.floor(anim.timeSec * 12) % 6;
+  } else if (anim.moving || anim.swimming) {
+    row = dirRow;
+    col = Math.floor(anim.timeSec * (anim.swimming ? 6 : 10)) % 6;
   }
 
-  const sx = col * frameW;
-  const sy = row * frameH;
+  const smartGrid = getSmartGrid(img, 6, 5);
+  const cell = smartGrid?.cells[row]?.[col];
 
   ctx.save();
-  if (flipX) {
-    ctx.translate(px + tileSizePx, py);
-    ctx.scale(-1, 1);
-    ctx.drawImage(img, sx, sy, frameW, frameH, 0, 0, tileSizePx, tileSizePx);
+  if (anim.swimming) {
+    // Submerge lower legs underwater
+    ctx.beginPath();
+    ctx.rect(drawX, drawY, drawSize, Math.round(drawSize * 0.72));
+    ctx.clip();
+  }
+  if (cell && smartGrid && cell.sw >= 10 && cell.sh >= 10) {
+    const fitScale = drawSize / Math.max(smartGrid.maxW, smartGrid.maxH, 1);
+    const dw = Math.round(cell.sw * fitScale);
+    const dh = Math.round(cell.sh * fitScale);
+    const dx = Math.round(drawX + (drawSize - dw) / 2);
+    const dy = Math.round(drawY + drawSize - dh);
+    ctx.drawImage(img, cell.sx, cell.sy, cell.sw, cell.sh, dx, dy, dw, dh);
   } else {
-    ctx.drawImage(img, sx, sy, frameW, frameH, px, py, tileSizePx, tileSizePx);
+    const frameW = Math.floor(img.naturalWidth / 6) || 128;
+    const frameH = Math.floor(img.naturalHeight / 5) || 128;
+    ctx.drawImage(
+      img,
+      col * frameW,
+      row * frameH,
+      frameW,
+      frameH,
+      drawX,
+      drawY,
+      drawSize,
+      drawSize
+    );
   }
   ctx.restore();
 }
@@ -1806,6 +2011,13 @@ const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = 
     rows: 5,
     layout: 'grid_6x5',
   },
+  apex_hunter: {
+    src: '/sprites/apex_hunter_move.png',
+    attackSrc: '/sprites/apex_hunter_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
 };
 
 const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
@@ -1853,9 +2065,27 @@ export function drawEntitySprite(
   shadowOnly?: { offsetX: number; offsetY: number; scaleX: number; alpha: number }
 ): void {
   if (ent.isVillager || ent.isTribe) {
-    const isMoving = ent.state === 'wander' || ent.state === 'chase' || ent.state === 'attack_player';
+    const moveSrc = ent.isTribe
+      ? '/sprites/tribe_move.png'
+      : '/sprites/villager_move.png';
+    const attackSrc = ent.isTribe
+      ? '/sprites/tribe_attack.png'
+      : '/sprites/villager_attack.png';
+    const isAttacking =
+      ent.state === 'chase' || ent.state === 'attack_player';
+    const isMoving = ent.state === 'wander' || isAttacking;
     if (shadowOnly) {
-      drawPlayerShadow(ctx, px, py, tileSizePx, ent.facing, isMoving, timeSec, shadowOnly);
+      drawPlayerShadow(
+        ctx,
+        px,
+        py,
+        tileSizePx,
+        ent.facing,
+        isMoving,
+        timeSec,
+        shadowOnly,
+        moveSrc
+      );
       return;
     }
     drawPlayerSprite(
@@ -1867,10 +2097,12 @@ export function drawEntitySprite(
         facing: ent.facing,
         moving: isMoving,
         swimming: false,
-        swinging: false,
+        swinging: isAttacking,
         timeSec,
       },
-      showLabels
+      showLabels,
+      moveSrc,
+      attackSrc
     );
     return;
   }

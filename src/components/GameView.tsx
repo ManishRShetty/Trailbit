@@ -43,6 +43,7 @@ import {
   drawSwimRipple,
   drawTileTransitions,
   drawToolSwing,
+  drawWaterWaveShimmer,
 } from '@/game/sprites';
 import {
   clearAllWorlds,
@@ -1281,7 +1282,24 @@ export function GameView() {
                 const sy = Math.floor(tile.y * tilePx - camY);
 
                 // +1px overlap eliminates sub-pixel seams on 125%/150% DPR displays
-                drawSprite(ctx, tile.tile, sx, sy, tilePx + 1, false);
+                const isWaterTile =
+                  tile.tile === 'water' || tile.tile === 'deep_water';
+                drawSprite(ctx, tile.tile, sx, sy, tilePx + 1, false, {
+                  flipX: (tile.x & 1) !== 0,
+                  flipY: isWaterTile ? false : (tile.y & 1) !== 0,
+                });
+                if (isWaterTile) {
+                  drawWaterWaveShimmer(
+                    ctx,
+                    sx,
+                    sy,
+                    tilePx,
+                    tile.x,
+                    tile.y,
+                    now / 1000,
+                    tile.tile === 'deep_water'
+                  );
+                }
                 drawTileTransitions(ctx, tile.tile, sx, sy, tilePx, {
                   up: gen.getTile(tile.x, tile.y - 1).tile,
                   down: gen.getTile(tile.x, tile.y + 1).tile,

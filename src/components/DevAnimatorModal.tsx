@@ -216,8 +216,32 @@ export const DevAnimatorModal: React.FC<DevAnimatorModalProps> = ({
   }, [catalog, filter]);
 
   const sheetInfo = useMemo(() => {
-    if (selectedKind === 'player' || selectedKind === 'villager' || selectedKind === 'tribe') {
-      return { src: '/sprites/player.png', cols: 4, rows: 4, layout: '4x4' };
+    if (selectedKind === 'player') {
+      return {
+        src: '/sprites/player_move.png',
+        attackSrc: '/sprites/player_attack.png',
+        cols: 6,
+        rows: 5,
+        layout: 'grid_6x5',
+      };
+    }
+    if (selectedKind === 'villager') {
+      return {
+        src: '/sprites/villager_move.png',
+        attackSrc: '/sprites/villager_attack.png',
+        cols: 6,
+        rows: 5,
+        layout: 'grid_6x5',
+      };
+    }
+    if (selectedKind === 'tribe') {
+      return {
+        src: '/sprites/tribe_move.png',
+        attackSrc: '/sprites/tribe_attack.png',
+        cols: 6,
+        rows: 5,
+        layout: 'grid_6x5',
+      };
     }
     const anim = getAnimatedSheetInfo(selectedKind);
     if (anim) return anim;
