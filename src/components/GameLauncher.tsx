@@ -123,6 +123,9 @@ export function GameLauncher({
               </h1>
               <p className="text-xs text-slate-400">
                 Infinite 2D Explorer &amp; Survival • v{APP_VERSION}
+                <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                  by No Park
+                </span>
               </p>
             </div>
           </div>

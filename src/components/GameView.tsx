@@ -2035,7 +2035,9 @@ export function GameView() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
-      {showSplash && <NoParkSplash onComplete={() => setShowSplash(false)} />}
+      {isNativeApp && showSplash && (
+        <NoParkSplash onComplete={() => setShowSplash(false)} />
+      )}
       {/* Fullscreen Pixel Canvas */}
       <canvas ref={canvasRef} className="block h-full w-full" />
 
