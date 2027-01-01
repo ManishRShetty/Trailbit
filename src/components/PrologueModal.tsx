@@ -31,7 +31,7 @@ const CUTSCENE_SLIDES: CutsceneSlide[] = [
     caption:
       "Deep in the Wildlands, the Apex Hunter's crew laughs in the jeep... while you sit quietly in the back.",
     motionClass: 'animate-[prologuePanLeft_7s_ease-in-out_infinite_alternate]',
-    durationMs: 5500,
+    durationMs: 6200,
   },
   {
     image: '/images/prologue_glare.png',
@@ -39,7 +39,7 @@ const CUTSCENE_SLIDES: CutsceneSlide[] = [
     caption:
       "A cold glare... He spotted the rescue bandages in your pack. Everything starts spinning as his expression turns furious.",
     motionClass: 'animate-[prologueDizzy_6s_ease-in-out_infinite]',
-    durationMs: 5500,
+    durationMs: 6200,
   },
   {
     image: '/images/prologue_thrown.png',
@@ -47,7 +47,7 @@ const CUTSCENE_SLIDES: CutsceneSlide[] = [
     caption:
       'Thrown from the moving jeep onto the jungle floor... Your head throbs, the trees blur, and your eyes slowly close...',
     motionClass: 'animate-[prologueDizzy_5.5s_ease-in-out_infinite]',
-    durationMs: 5500,
+    durationMs: 6000,
   },
 ];
 
@@ -96,47 +96,122 @@ const WAKEUP_DIALOGUE: DialogueLine[] = [
   },
 ];
 
-type Phase = 'cutscene' | 'closing' | 'opening' | 'dialogue';
+type Phase = 'intro_open' | 'cutscene' | 'closing' | 'opening' | 'dialogue';
+
+/** Soft oval eyelid overlay using an SVG mask with feathered edges. */
+const OvalEyelidOverlay: React.FC<{ mode: 'open' | 'close' }> = ({ mode }) => {
+  const anim =
+    mode === 'open'
+      ? 'animate-[ovalEyeOpen_1.9s_ease-in-out_forwards]'
+      : 'animate-[ovalEyeClose_1.8s_ease-in-out_forwards]';
+
+  return (
+    <svg
+      className="pointer-events-none fixed inset-0 z-20 h-full w-full"
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+    >
+      <defs>
+        <filter id="eyelidFeather" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="28" />
+        </filter>
+        <mask id="ovalEyeMask">
+          <rect x="0" y="0" width="1000" height="1000" fill="white" />
+          <g
+            style={{ transformOrigin: '500px 500px' }}
+            className={anim}
+          >
+            <ellipse
+              cx="500"
+              cy="500"
+              rx="660"
+              ry="520"
+              fill="black"
+              filter="url(#eyelidFeather)"
+            />
+          </g>
+        </mask>
+      </defs>
+      <rect
+        x="0"
+        y="0"
+        width="1000"
+        height="1000"
+        fill="black"
+        mask="url(#ovalEyeMask)"
+      />
+    </svg>
+  );
+};
 
 export const PrologueModal: React.FC<PrologueModalProps> = ({
   open,
   onComplete,
 }) => {
-  const [phase, setPhase] = useState<Phase>('cutscene');
+  const [phase, setPhase] = useState<Phase>('intro_open');
   const [slideIdx, setSlideIdx] = useState(0);
   const [lineIdx, setLineIdx] = useState(0);
-  const [whiteFlashKey, setWhiteFlashKey] = useState(0);
+  const [fadingOutToWhite, setFadingOutToWhite] = useState(false);
 
   const finishPrologue = () => {
-    setPhase('cutscene');
+    setPhase('intro_open');
     setSlideIdx(0);
     setLineIdx(0);
+    setFadingOutToWhite(false);
     onComplete();
   };
 
-  // Dreamy chilling ambient sound during the memory cutscene & eye-close
+  // Dreamy chilling ambient sound during intro, memories, and closing
   useEffect(() => {
-    if (!open || (phase !== 'cutscene' && phase !== 'closing')) return;
+    if (
+      !open ||
+      (phase !== 'intro_open' && phase !== 'cutscene' && phase !== 'closing')
+    ) {
+      return;
+    }
     const stopAmbience = sfx.startPrologueAmbience();
     return () => stopAmbience();
   }, [open, phase]);
 
-  // Autoplay cutscene slides with slow white-fade memory transitions
+  // Intro: start black and smoothly open oval eye into the first memory
+  useEffect(() => {
+    if (!open || phase !== 'intro_open') return;
+    const timer = window.setTimeout(() => {
+      setPhase('cutscene');
+    }, 1900);
+    return () => window.clearTimeout(timer);
+  }, [open, phase]);
+
+  // Autoplay cutscene slides with slow white fade-out BEFORE switching, then slow white fade-in
   useEffect(() => {
     if (!open || phase !== 'cutscene') return;
     const currentSlide = CUTSCENE_SLIDES[slideIdx];
-    const timer = window.setTimeout(() => {
-      if (slideIdx < CUTSCENE_SLIDES.length - 1) {
-        setSlideIdx((s) => s + 1);
-        setWhiteFlashKey((k) => k + 1);
-      } else {
+    const isLastSlide = slideIdx === CUTSCENE_SLIDES.length - 1;
+
+    if (isLastSlide) {
+      const closeTimer = window.setTimeout(() => {
         setPhase('closing');
-      }
+      }, currentSlide.durationMs);
+      return () => window.clearTimeout(closeTimer);
+    }
+
+    const fadeOutLeadMs = 1800;
+    const fadeOutTimer = window.setTimeout(() => {
+      setFadingOutToWhite(true);
+    }, Math.max(500, currentSlide.durationMs - fadeOutLeadMs));
+
+    const nextTimer = window.setTimeout(() => {
+      setSlideIdx((s) => s + 1);
+      setFadingOutToWhite(false);
     }, currentSlide.durationMs);
-    return () => window.clearTimeout(timer);
+
+    return () => {
+      window.clearTimeout(fadeOutTimer);
+      window.clearTimeout(nextTimer);
+    };
   }, [open, phase, slideIdx]);
 
-  // Smoothly close eyes (1.8s), then smoothly open eyes onto the live world (1.8s)
+  // Smoothly close oval eye (1.9s), then smoothly open oval eye onto the live world (2.0s)
   useEffect(() => {
     if (!open) return;
     if (phase === 'closing') {
@@ -144,16 +219,20 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
       return () => window.clearTimeout(timer);
     }
     if (phase === 'opening') {
-      const timer = window.setTimeout(() => setPhase('dialogue'), 1900);
+      const timer = window.setTimeout(() => setPhase('dialogue'), 2000);
       return () => window.clearTimeout(timer);
     }
   }, [open, phase]);
 
   const handleAdvance = () => {
+    if (phase === 'intro_open') {
+      setPhase('cutscene');
+      return;
+    }
     if (phase === 'cutscene') {
       if (slideIdx < CUTSCENE_SLIDES.length - 1) {
+        setFadingOutToWhite(false);
         setSlideIdx((s) => s + 1);
-        setWhiteFlashKey((k) => k + 1);
       } else {
         setPhase('closing');
       }
@@ -191,99 +270,88 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
 
   if (!open) return null;
 
+  const sharedKeyframes = `
+    @keyframes prologuePanLeft {
+      0% {
+        transform: scale(1.14) translateX(4%);
+        filter: blur(1.4px) brightness(1.06) contrast(0.92);
+      }
+      50% {
+        transform: scale(1.16) translateX(0%) rotate(-0.5deg);
+        filter: blur(2.2px) brightness(1.1) contrast(0.9);
+      }
+      100% {
+        transform: scale(1.15) translateX(-4%) rotate(0.4deg);
+        filter: blur(1.6px) brightness(1.06) contrast(0.92);
+      }
+    }
+    @keyframes prologueDizzy {
+      0% {
+        transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
+        filter: blur(1.8px) brightness(1.06) contrast(0.9);
+      }
+      35% {
+        transform: scale(1.2) translate(-1.8%, -1%) rotate(1.2deg);
+        filter: blur(3.2px) brightness(1.14) contrast(0.86);
+      }
+      70% {
+        transform: scale(1.16) translate(1.4%, -0.7%) rotate(-0.8deg);
+        filter: blur(2.4px) brightness(1.08) contrast(0.9);
+      }
+      100% {
+        transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
+        filter: blur(1.8px) brightness(1.06) contrast(0.9);
+      }
+    }
+    @keyframes prologueWhiteFadeIn {
+      0% { opacity: 0.96; }
+      100% { opacity: 0; }
+    }
+    @keyframes prologueWhiteFadeOut {
+      0% { opacity: 0; }
+      100% { opacity: 0.98; }
+    }
+    @keyframes ovalEyeOpen {
+      0% { transform: scaleY(0); }
+      28% { transform: scaleY(0.32); }
+      48% { transform: scaleY(0.14); }
+      100% { transform: scaleY(1.35); }
+    }
+    @keyframes ovalEyeClose {
+      0% { transform: scaleY(1.35); }
+      100% { transform: scaleY(0); }
+    }
+    @keyframes wakeLightFade {
+      0% { opacity: 0.75; }
+      100% { opacity: 0; }
+    }
+  `;
+
   if (phase === 'opening') {
     return (
       <div
         onClick={handleAdvance}
         className="pointer-events-auto fixed inset-0 z-50 cursor-pointer overflow-hidden"
       >
-        <style>{`
-          @keyframes eyelidOpenTop {
-            0% { transform: translateY(0%); }
-            30% { transform: translateY(-28%); }
-            55% { transform: translateY(-16%); }
-            100% { transform: translateY(-110%); }
-          }
-          @keyframes eyelidOpenBottom {
-            0% { transform: translateY(0%); }
-            30% { transform: translateY(28%); }
-            55% { transform: translateY(16%); }
-            100% { transform: translateY(110%); }
-          }
-          @keyframes wakeLightFade {
-            0% { opacity: 0.72; }
-            100% { opacity: 0; }
-          }
-        `}</style>
-
-        {/* Soft warm daylight/memory glow fading out as eyes open */}
-        <div className="pointer-events-none absolute inset-0 bg-amber-50 animate-[wakeLightFade_1.9s_ease-out_forwards]" />
-
-        {/* Top & Bottom Eyelid Curtains parting smoothly */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[55%] bg-gradient-to-b from-black via-black to-black/90 animate-[eyelidOpenTop_1.8s_ease-in-out_forwards]" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black via-black to-black/90 animate-[eyelidOpenBottom_1.8s_ease-in-out_forwards]" />
+        <style>{sharedKeyframes}</style>
+        {/* Warm white/amber light bloom fading out as your eyes open onto the live world */}
+        <div className="pointer-events-none absolute inset-0 bg-amber-50 animate-[wakeLightFade_2s_ease-out_forwards]" />
+        <OvalEyelidOverlay mode="open" />
       </div>
     );
   }
 
-  if (phase === 'cutscene' || phase === 'closing') {
+  if (phase === 'intro_open' || phase === 'cutscene' || phase === 'closing') {
     const slide = CUTSCENE_SLIDES[slideIdx];
     const isClosing = phase === 'closing';
+    const isIntroOpen = phase === 'intro_open';
+
     return (
       <div
         onClick={handleAdvance}
         className="fixed inset-0 z-50 cursor-pointer overflow-hidden bg-black"
       >
-        <style>{`
-          @keyframes prologuePanLeft {
-            0% {
-              transform: scale(1.14) translateX(4%);
-              filter: blur(1.4px) brightness(1.06) contrast(0.92);
-            }
-            50% {
-              transform: scale(1.16) translateX(0%) rotate(-0.5deg);
-              filter: blur(2.2px) brightness(1.1) contrast(0.9);
-            }
-            100% {
-              transform: scale(1.15) translateX(-4%) rotate(0.4deg);
-              filter: blur(1.6px) brightness(1.06) contrast(0.92);
-            }
-          }
-          @keyframes prologueDizzy {
-            0% {
-              transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
-              filter: blur(1.8px) brightness(1.06) contrast(0.9);
-            }
-            35% {
-              transform: scale(1.2) translate(-1.8%, -1%) rotate(1.2deg);
-              filter: blur(3.2px) brightness(1.14) contrast(0.86);
-            }
-            70% {
-              transform: scale(1.16) translate(1.4%, -0.7%) rotate(-0.8deg);
-              filter: blur(2.4px) brightness(1.08) contrast(0.9);
-            }
-            100% {
-              transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
-              filter: blur(1.8px) brightness(1.06) contrast(0.9);
-            }
-          }
-          @keyframes prologueWhiteFade {
-            0% { opacity: 0.95; }
-            100% { opacity: 0; }
-          }
-          @keyframes eyelidCloseTop {
-            0% { transform: translateY(-105%); }
-            100% { transform: translateY(0%); }
-          }
-          @keyframes eyelidCloseBottom {
-            0% { transform: translateY(105%); }
-            100% { transform: translateY(0%); }
-          }
-          @keyframes slowBlackFade {
-            0% { opacity: 0; }
-            100% { opacity: 1; }
-          }
-        `}</style>
+        <style>{sharedKeyframes}</style>
 
         {/* Fullscreen Animated Memory Illustration */}
         <Image
@@ -305,25 +373,30 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
           }}
         />
 
-        {/* Very Slow White Dreamy Fade Transition Overlay */}
-        <div
-          key={whiteFlashKey}
-          className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFade_2.8s_ease-in-out_forwards]"
-        />
-
-        {/* Smooth Closing Eyelids & Slow Fade to Black at the end of Memory */}
-        {isClosing && (
-          <>
-            <div className="pointer-events-none absolute inset-0 bg-black animate-[slowBlackFade_1.8s_ease-in-out_forwards]" />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-[55%] bg-black animate-[eyelidCloseTop_1.5s_ease-in-out_forwards]" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-black animate-[eyelidCloseBottom_1.5s_ease-in-out_forwards]" />
-          </>
+        {/* Slow White Fade-In when a new memory appears (slides 1 & 2) */}
+        {phase === 'cutscene' && slideIdx > 0 && !fadingOutToWhite && (
+          <div
+            key={`in-${slideIdx}`}
+            className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFadeIn_2s_ease-out_forwards]"
+          />
         )}
+
+        {/* Slow White Fade-Out BEFORE transitioning to the next memory */}
+        {phase === 'cutscene' && fadingOutToWhite && (
+          <div
+            key={`out-${slideIdx}`}
+            className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFadeOut_1.8s_ease-in_forwards]"
+          />
+        )}
+
+        {/* Oval Eye Opening (at start) / Oval Eye Closing (at end) */}
+        {isIntroOpen && <OvalEyelidOverlay mode="open" />}
+        {isClosing && <OvalEyelidOverlay mode="close" />}
 
         {/* Subtle Top-Right Skip */}
         {!isClosing && (
           <div
-            className="fixed top-4 right-5 z-10"
+            className="fixed top-4 right-5 z-30"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -337,8 +410,8 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
         )}
 
         {/* Bottom Subtitle Only */}
-        {!isClosing && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-6 pt-16 pb-8">
+        {!isClosing && !isIntroOpen && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-6 pt-16 pb-8">
             <p className="max-w-3xl text-center text-base leading-relaxed font-medium text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-lg">
               {slide.caption}
             </p>
