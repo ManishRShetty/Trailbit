@@ -70,6 +70,7 @@ import {
   ToolId,
   WorldEntity,
   WorldTile,
+  ZooExhibit,
 } from '@/game/types';
 import {
   CHUNK_SIZE,
@@ -83,6 +84,7 @@ import { GameLauncher } from './GameLauncher';
 import { NoParkSplash } from './NoParkSplash';
 import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
+import { ZooBuildItemId, ZooManagerModal } from './ZooManagerModal';
 
 const DEFAULT_TILE_PX = 64;
 const PLAYER_SPEED = 5.2; // tiles per second
@@ -198,6 +200,10 @@ export function GameView() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
+  const [zooOpen, setZooOpen] = useState(false);
+  const [zooCoins, setZooCoins] = useState(50);
+  const [zooHappiness, setZooHappiness] = useState(75);
+  const [zooExhibits, setZooExhibits] = useState<ZooExhibit[]>([]);
   const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
   const [onlineCount, setOnlineCount] = useState(0);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -838,6 +844,30 @@ export function GameView() {
         description: info.description,
       });
 
+      // Zoo Mode: Adopt any wild animal into your Zoo Sanctuary on E!
+      if (modeRef.current === 'zoo' && !ent.tamed) {
+        sfx.playTame();
+        ent.tamed = true;
+        ent.friendship = 100;
+        ent.state = 'follow_player';
+
+        const gen = worldRef.current;
+        if (gen) {
+          const { cx, cy } = worldToChunk(Math.floor(ent.x), Math.floor(ent.y));
+          const ch = gen.getChunk(cx, cy);
+          ch.entities = ch.entities.filter((e) => e.id !== ent.id);
+        }
+        tamedCompanionsRef.current.push(ent);
+        setTamedCount(tamedCompanionsRef.current.length);
+        setZooExhibits((prev) => [
+          ...prev,
+          { id: ent.id, kind: cId, name: ent.name, happiness: 85 },
+        ]);
+        setZooCoins((c) => c + 15);
+        showToast(`🦁 Adopted ${ent.name} into your Zoo (+15 💰)! Press Z to manage.`);
+        return;
+      }
+
       // Feed & tame mechanic when holding Meat near a tameable predator
       if (
         modeRef.current === 'survival' &&
@@ -910,9 +940,25 @@ export function GameView() {
   }, [recordDiscovery, showToast]);
 
   useEffect(() => {
-    pausedRef.current = inLauncher || menuOpen || logOpen || Boolean(activeBattle);
+    pausedRef.current =
+      inLauncher || menuOpen || logOpen || zooOpen || devOpen || Boolean(activeBattle);
     inLauncherRef.current = inLauncher;
-  }, [inLauncher, menuOpen, logOpen, activeBattle]);
+  }, [inLauncher, menuOpen, logOpen, zooOpen, devOpen, activeBattle]);
+
+  // Zoo Mode: passive visitor coin income every 10s based on exhibits & happiness
+  useEffect(() => {
+    if (mode !== 'zoo' || inLauncher) return;
+    const timer = setInterval(() => {
+      if (pausedRef.current) return;
+      const income = Math.max(
+        2,
+        Math.round((2 + zooExhibits.length * 3) * (zooHappiness / 100))
+      );
+      setZooCoins((c) => c + income);
+      setZooHappiness((h) => Math.max(30, h - 1));
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [mode, inLauncher, zooExhibits.length, zooHappiness]);
 
   const handleDash = useCallback(() => {
     if (pausedRef.current || dashCooldownRef.current > 0) return;
@@ -933,6 +979,8 @@ export function GameView() {
         e.preventDefault();
         if (devOpen) {
           setDevOpen(false);
+        } else if (zooOpen) {
+          setZooOpen(false);
         } else if (logOpen) {
           setLogOpen(false);
         } else {
@@ -964,6 +1012,9 @@ export function GameView() {
       } else if (key === 'b') {
         e.preventDefault();
         handleUseBed();
+      } else if (key === 'z' && modeRef.current === 'zoo') {
+        e.preventDefault();
+        setZooOpen((prev) => !prev);
       } else if (key === '1') {
         selectTool('knife');
       } else if (key === '2') {
@@ -1782,12 +1833,19 @@ export function GameView() {
   }, [recordDiscovery, showToast]);
 
   const handleToggleMode = () => {
-    const next: GameMode = mode === 'explorer' ? 'survival' : 'explorer';
+    const next: GameMode =
+      mode === 'explorer'
+        ? 'survival'
+        : mode === 'survival'
+        ? 'zoo'
+        : 'explorer';
     modeRef.current = next;
     setMode(next);
     showToast(
       next === 'survival'
         ? 'Survival Mode: Predators attack! Use Knife (F) to hunt & Meat (E) to tame!'
+        : next === 'zoo'
+        ? '🦁 Zoo Mode: Press E on animals to adopt them & Z to build/manage your Zoo!'
         : 'Explorer Mode: Peaceful exploration — animals will not attack you.'
     );
   };
@@ -2157,8 +2215,26 @@ export function GameView() {
         </div>
       )}
 
-      {/* Bottom-Center Game HUD: Hearts, Meat, Squad & Wooden Pixel Hotbar */}
+      {/* Bottom-Center Game HUD: Hearts, Meat, Squad, Zoo & Wooden Pixel Hotbar */}
       <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-4">
+        {mode === 'zoo' && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            <div className="flex items-center gap-2 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-3 py-1 text-xs font-extrabold text-amber-100 shadow-lg">
+              <span>💰 {zooCoins}</span>
+              <span className="text-amber-300/60">|</span>
+              <span>🐾 {zooExhibits.length}</span>
+              <span className="text-amber-300/60">|</span>
+              <span>😊 {zooHappiness}%</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZooOpen(true)}
+              className="rounded-lg border-2 border-amber-400/50 bg-amber-600 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-amber-500"
+            >
+              🦁 Zoo Manager (Z)
+            </button>
+          </div>
+        )}
         {mode === 'survival' && (
           <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
             {/* Heart / HP Bar */}
@@ -2414,10 +2490,12 @@ export function GameView() {
                 className={`w-full rounded-xl border py-2 text-xs font-bold transition ${
                   mode === 'survival'
                     ? 'border-rose-400/40 bg-rose-950/85 text-rose-200 hover:bg-rose-900/85'
+                    : mode === 'zoo'
+                    ? 'border-amber-400/40 bg-amber-950/85 text-amber-200 hover:bg-amber-900/85'
                     : 'border-sky-400/30 bg-sky-950/85 text-sky-200 hover:bg-sky-900/85'
                 }`}
               >
-                Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}
+                Mode: {mode === 'survival' ? 'Survival' : mode === 'zoo' ? '🦁 Zoo' : 'Explorer'}
               </button>
 
               <button
@@ -2675,6 +2753,62 @@ export function GameView() {
           onClose={() => setActiveBattle(null)}
         />
       )}
+
+      {/* Zoo Manager Modal */}
+      <ZooManagerModal
+        open={zooOpen}
+        onClose={() => setZooOpen(false)}
+        coins={zooCoins}
+        happiness={zooHappiness}
+        exhibits={zooExhibits}
+        onBuildAtPlayer={(item: ZooBuildItemId, cost: number) => {
+          if (zooCoins < cost) return;
+          const gen = worldRef.current;
+          if (!gen) return;
+          const tx = Math.floor(playerRef.current.x);
+          const ty = Math.floor(playerRef.current.y);
+          const tile = gen.getTile(tx, ty);
+          if (item === 'stone_path') {
+            tile.tile = 'stone_path';
+            tile.prop = null;
+            tile.solid = false;
+          } else if (item === 'flower_patch' || item === 'berry_bush') {
+            tile.prop = item;
+            tile.solid = item === 'berry_bush';
+            setZooHappiness((h) => Math.min(100, h + (item === 'flower_patch' ? 2 : 3)));
+          } else {
+            tile.structure = item;
+            tile.prop = null;
+            tile.solid = item === 'cozy_cabin';
+            setZooHappiness((h) => Math.min(100, h + (item === 'cozy_cabin' ? 6 : 4)));
+          }
+          setZooCoins((c) => c - cost);
+          sfx.playTame();
+          showToast(`Built ${item.replace('_', ' ')} at (${tx}, ${ty})!`);
+        }}
+        onFeedAll={() => {
+          if (zooCoins < 10) return;
+          setZooCoins((c) => c - 10);
+          setZooHappiness((h) => Math.min(100, h + 15));
+          setZooExhibits((prev) =>
+            prev.map((ex) => ({
+              ...ex,
+              happiness: Math.min(100, ex.happiness + 15),
+            }))
+          );
+          sfx.playFeed();
+          showToast('Fed & cared for all Zoo animals (+15% Happiness)!');
+        }}
+        onCallExhibit={(exhibitId: string) => {
+          const comp = tamedCompanionsRef.current.find((c) => c.id === exhibitId);
+          if (comp) {
+            comp.x = playerRef.current.x + 1.2;
+            comp.y = playerRef.current.y + 0.5;
+            showToast(`Called ${comp.name} to you!`);
+            setZooOpen(false);
+          }
+        }}
+      />
 
       {/* Discovery Log Modal */}
       <DiscoveryLogModal

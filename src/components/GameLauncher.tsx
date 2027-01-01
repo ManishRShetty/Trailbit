@@ -257,7 +257,7 @@ export function GameLauncher({
 
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex gap-1.5">
-                  {(['explorer', 'survival'] as const).map((m) => (
+                  {(['explorer', 'survival', 'zoo'] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -266,11 +266,13 @@ export function GameLauncher({
                         newMode === m
                           ? m === 'survival'
                             ? 'bg-rose-600 text-white'
+                            : m === 'zoo'
+                            ? 'bg-amber-600 text-white'
                             : 'bg-sky-600 text-white'
                           : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                       }`}
                     >
-                      {m}
+                      {m === 'zoo' ? '🦁 Zoo' : m}
                     </button>
                   ))}
                 </div>
@@ -462,7 +464,7 @@ export function GameLauncher({
                 </div>
               </div>
               <div className="flex gap-1.5">
-                {(['explorer', 'survival'] as const).map((m) => (
+                {(['explorer', 'survival', 'zoo'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
