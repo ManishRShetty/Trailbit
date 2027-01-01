@@ -2040,6 +2040,40 @@ const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = 
     rows: 5,
     layout: 'grid_6x5',
   },
+  deer: {
+    src: '/sprites/deer.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  boar: {
+    src: '/sprites/boar_move.png',
+    attackSrc: '/sprites/boar_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  fox: {
+    src: '/sprites/fox_move.png',
+    attackSrc: '/sprites/fox_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  mongoose: {
+    src: '/sprites/mongoose_move.png',
+    attackSrc: '/sprites/mongoose_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  chimpanzee: {
+    src: '/sprites/chimpanzee_move.png',
+    attackSrc: '/sprites/chimpanzee_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
 };
 
 const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
