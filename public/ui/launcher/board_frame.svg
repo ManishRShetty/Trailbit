@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  
+  <path fill="#1A0E07" d="M2 0h32v1H2zM2 35h32v1H2zM0 2h1v32H0zM35 2h1v32h-1zM1 1h1v1H1zM34 1h1v1h-1zM1 34h1v1H1zM34 34h1v1h-1z" />
+
+  
+  <rect x="1" y="2" width="34" height="32" fill="#5E381E" />
+  <rect x="2" y="1" width="32" height="34" fill="#5E381E" />
+
+  
+  <path fill="#875530" d="M2 1h32v1H2zM1 2h1v32H1z" />
+  <path fill="#734625" d="M2 2h32v1H2zM2 2h1v32H2z" />
+  <path fill="#381E0E" d="M2 34h32v1H2zM34 2h1v32h-1z" />
+  <path fill="#4A2914" d="M2 33h32v1H2zM33 2h1v32h-1z" />
+
+  
+  <path fill="#472814" d="M11 3h5v1h-5zM19 4h6v1h-6zM13 5h4v1h-4zM10 31h6v1h-6zM18 32h5v1h-5zM3 12h1v5H3zM4 20h1v5H4zM31 11h1v6h-1zM32 19h1v5h-1z" />
+  <path fill="#7D4D2B" d="M12 2h4v1h-4zM20 3h4v1h-4zM14 30h5v1h-5zM4 13h1v4H4zM31 18h1v4h-1z" />
+
+  
+  <rect x="6" y="6" width="24" height="24" fill="#1E1008" />
+  <rect x="7" y="7" width="22" height="22" fill="#452917" />
+  <path fill="#2C180C" d="M7 7h22v2H7zM7 7h2v22H7z" />
+  <path fill="#54331E" d="M8 28h21v1H8zM28 8h1v21h-1z" />
+
+  
+  <rect x="9" y="17" width="19" height="1" fill="#331C0E" />
+  <rect x="9" y="18" width="19" height="1" fill="#52321D" />
+  <path fill="#3B2212" d="M11 12h4v1h-4zM20 14h5v1h-5zM13 23h6v1h-6z" />
+
+  
+  <path fill="#4A2B09" d="M1 1h7v2H3v5H1zM28 1h7v7h-2V3h-5zM1 28h2v5h5v2H1zM33 28h2v7h-7v-2h5z" />
+  <path fill="#C98A2B" d="M2 2h5v1H3v4H2zM29 2h5v5h-1V3h-4zM2 29h1v4h4v1H2zM33 29h1v5h-5v-1h4z" />
+  <path fill="#FAD165" d="M2 2h4v1H2zM2 2h1v4H2zM30 2h4v1h-4zM33 2h1v4h-1zM2 29h1v4H2zM33 30h1v3h-1z" />
+  
+  <path fill="#3D2206" d="M4 4h2v2H4zM30 4h2v2h-2zM4 30h2v2H4zM30 30h2v2h-2z" />
+  <path fill="#FAD165" d="M4 4h1v1H4zM30 4h1v1h-1zM4 30h1v1H4zM30 30h1v1h-1z" />
+
+  
+  <path fill="#264D1E" d="M7 1h3v2H8v1H7zM26 33h3v2h-2v-1h-1z" />
+  <path fill="#5EA642" d="M7 1h2v1H7zM8 2h1v1H8zM27 33h2v1h-2zM27 34h1v1h-1z" />
+</svg>
