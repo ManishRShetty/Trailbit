@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
+import { sfx } from '@/game/sound';
 
 interface PrologueModalProps {
   open: boolean;
@@ -12,6 +13,8 @@ interface CutsceneSlide {
   image: string;
   label: string;
   caption: string;
+  motionClass: string;
+  durationMs: number;
 }
 
 interface DialogueLine {
@@ -26,19 +29,25 @@ const CUTSCENE_SLIDES: CutsceneSlide[] = [
     image: '/images/prologue_jeep.png',
     label: 'The Expedition Jeep',
     caption:
-      "Deep in the Wildlands, the Apex Hunter's crew laughs and celebrates in the jeep... while you sit quietly in the back.",
+      "Deep in the Wildlands, the Apex Hunter's crew laughs in the jeep... while you sit quietly in the back.",
+    motionClass: 'animate-[prologuePanLeft_7s_ease-in-out_infinite_alternate]',
+    durationMs: 5500,
   },
   {
     image: '/images/prologue_glare.png',
     label: 'The Betrayal',
     caption:
-      "Suddenly, the Apex Hunter's expression turns cold. He glares back at you — he spotted the bandages and rescue supplies in your pack.",
+      "A cold glare... He spotted the rescue bandages in your pack. Everything starts spinning as his expression turns furious.",
+    motionClass: 'animate-[prologueDizzy_6s_ease-in-out_infinite]',
+    durationMs: 5500,
   },
   {
     image: '/images/prologue_thrown.png',
     label: 'Left for Dead',
     caption:
-      'The next second, he throws you straight out of the moving jeep onto the jungle floor. Everything fades to black as your eyes close...',
+      'Thrown from the moving jeep onto the jungle floor... Your head throbs, the trees blur, and your eyes slowly close...',
+    motionClass: 'animate-[prologueDizzy_5.5s_ease-in-out_infinite]',
+    durationMs: 5500,
   },
 ];
 
@@ -96,6 +105,7 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
   const [phase, setPhase] = useState<Phase>('cutscene');
   const [slideIdx, setSlideIdx] = useState(0);
   const [lineIdx, setLineIdx] = useState(0);
+  const [whiteFlashKey, setWhiteFlashKey] = useState(0);
 
   const finishPrologue = () => {
     setPhase('cutscene');
@@ -104,18 +114,43 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
     onComplete();
   };
 
+  // Dreamy chilling ambient sound during the memory cutscene
+  useEffect(() => {
+    if (!open || phase !== 'cutscene') return;
+    const stopAmbience = sfx.startPrologueAmbience();
+    return () => stopAmbience();
+  }, [open, phase]);
+
+  // Autoplay cutscene slides with white-fade memory transitions
+  useEffect(() => {
+    if (!open || phase !== 'cutscene') return;
+    const currentSlide = CUTSCENE_SLIDES[slideIdx];
+    const timer = window.setTimeout(() => {
+      sfx.playMemoryFlash();
+      if (slideIdx < CUTSCENE_SLIDES.length - 1) {
+        setSlideIdx((s) => s + 1);
+        setWhiteFlashKey((k) => k + 1);
+      } else {
+        setPhase('blackout');
+      }
+    }, currentSlide.durationMs);
+    return () => window.clearTimeout(timer);
+  }, [open, phase, slideIdx]);
+
   useEffect(() => {
     if (!open || phase !== 'blackout') return;
     const timer = window.setTimeout(() => {
       setPhase('dialogue');
-    }, 1100);
+    }, 1400);
     return () => window.clearTimeout(timer);
   }, [open, phase]);
 
   const handleAdvance = () => {
     if (phase === 'cutscene') {
+      sfx.playMemoryFlash();
       if (slideIdx < CUTSCENE_SLIDES.length - 1) {
         setSlideIdx((s) => s + 1);
+        setWhiteFlashKey((k) => k + 1);
       } else {
         setPhase('blackout');
       }
@@ -165,65 +200,72 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
   if (phase === 'cutscene') {
     const slide = CUTSCENE_SLIDES[slideIdx];
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4 backdrop-blur-md">
-        <div className="w-full max-w-3xl overflow-hidden rounded-3xl border border-amber-400/25 bg-slate-900 shadow-2xl">
-          {/* Top Bar */}
-          <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/70 px-5 py-3">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-amber-400" />
-              <span className="text-[11px] font-extrabold tracking-widest text-amber-300 uppercase">
-                Prologue • {slide.label}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={finishPrologue}
-              className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-            >
-              Skip Intro
-            </button>
-          </div>
+      <div
+        onClick={handleAdvance}
+        className="fixed inset-0 z-50 cursor-pointer overflow-hidden bg-black"
+      >
+        <style>{`
+          @keyframes prologuePanLeft {
+            0% { transform: scale(1.14) translateX(4%); }
+            100% { transform: scale(1.16) translateX(-4%); }
+          }
+          @keyframes prologueDizzy {
+            0% { transform: scale(1.12) translate(1.8%, 0.6%) rotate(-0.6deg); filter: blur(0px); }
+            35% { transform: scale(1.17) translate(-1.5%, -0.8%) rotate(0.7deg); filter: blur(0.6px); }
+            70% { transform: scale(1.15) translate(1.2%, -0.5%) rotate(-0.4deg); filter: blur(0.3px); }
+            100% { transform: scale(1.12) translate(1.8%, 0.6%) rotate(-0.6deg); filter: blur(0px); }
+          }
+          @keyframes prologueWhiteFade {
+            0% { opacity: 0.92; }
+            100% { opacity: 0; }
+          }
+        `}</style>
 
-          {/* Illustrated Cutscene Frame */}
-          <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
-            <Image
-              src={slide.image}
-              alt={slide.label}
-              fill
-              unoptimized
-              className="object-cover"
-              style={{ imageRendering: 'pixelated' }}
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950 via-slate-950/60 to-transparent" />
-          </div>
+        {/* Fullscreen Animated Memory Illustration */}
+        <Image
+          key={slide.image}
+          src={slide.image}
+          alt={slide.label}
+          fill
+          unoptimized
+          className={`object-cover ${slide.motionClass}`}
+          style={{ imageRendering: 'pixelated' }}
+        />
 
-          {/* Caption & Controls */}
-          <div className="bg-slate-950/90 px-6 py-4">
-            <p className="min-h-[3rem] text-sm leading-relaxed text-slate-200 sm:text-base">
-              {slide.caption}
-            </p>
-            <div className="mt-4 flex items-center justify-between">
-              <div className="flex gap-1.5">
-                {CUTSCENE_SLIDES.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === slideIdx ? 'w-6 bg-amber-400' : 'w-2 bg-slate-700'
-                    }`}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={handleAdvance}
-                className="rounded-xl bg-amber-500 px-5 py-2 text-xs font-extrabold text-slate-950 shadow hover:bg-amber-400"
-              >
-                {slideIdx === CUTSCENE_SLIDES.length - 1
-                  ? 'Close Eyes...'
-                  : 'Next →'}
-              </button>
-            </div>
-          </div>
+        {/* Dreamy Hazy Vignette */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at center, transparent 42%, rgba(2,6,23,0.75) 100%)',
+          }}
+        />
+
+        {/* White Dreamy Flash Transition Overlay */}
+        <div
+          key={whiteFlashKey}
+          className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFade_1.2s_ease-out_forwards]"
+        />
+
+        {/* Subtle Top-Right Skip */}
+        <div
+          className="fixed top-4 right-5 z-10"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={finishPrologue}
+            className="rounded-full border border-white/20 bg-slate-950/60 px-3.5 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-sm transition hover:bg-slate-900/90 hover:text-white"
+          >
+            Skip Intro
+          </button>
+        </div>
+
+        {/* Bottom Subtitle Only */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-6 pt-16 pb-8">
+          <p className="max-w-3xl text-center text-base leading-relaxed font-medium text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-lg">
+            {slide.caption}
+          </p>
         </div>
       </div>
     );

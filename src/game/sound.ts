@@ -100,6 +100,55 @@ class SoundEngine {
   playDash(): void {
     this.tone(320, 640, 0.1, 'sine', 0.11);
   }
+
+  /** Soft dreamy chime for white-fade memory transitions in the Prologue. */
+  playMemoryFlash(): void {
+    this.tone(523.25, 392.0, 0.6, 'sine', 0.06, 0);
+    this.tone(659.25, 587.33, 0.7, 'sine', 0.05, 0.06);
+  }
+
+  /**
+   * Starts a slow, chilling, dreamy ambient pad for the Prologue memory sequence.
+   * Returns a cleanup function that smoothly fades it out.
+   */
+  startPrologueAmbience(): () => void {
+    const ctx = this.getCtx();
+    if (!ctx) return () => {};
+
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.08, now + 1.8);
+    master.connect(ctx.destination);
+
+    // Slow eerie D-minor9 / suspended pad frequencies
+    const freqs = [146.83, 220.0, 261.63, 329.63];
+    const oscs: OscillatorNode[] = [];
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freqs[i], now);
+      osc.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 6, now);
+      oscGain.gain.setValueAtTime(i === 0 ? 0.45 : 0.22, now);
+      osc.connect(oscGain);
+      oscGain.connect(master);
+      osc.start(now);
+      oscs.push(osc);
+    }
+
+    return () => {
+      try {
+        const stopAt = ctx.currentTime + 0.7;
+        master.gain.cancelScheduledValues(ctx.currentTime);
+        master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), ctx.currentTime);
+        master.gain.exponentialRampToValueAtTime(0.0001, stopAt);
+        oscs.forEach((o) => o.stop(stopAt + 0.05));
+      } catch {
+        // Ignore if AudioContext already closed
+      }
+    };
+  }
 }
 
 export const sfx = new SoundEngine();
