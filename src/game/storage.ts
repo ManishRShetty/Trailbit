@@ -40,12 +40,7 @@ function normalizeSave(parsed: Partial<SaveState>, fallbackId = 'world-1'): Save
         ? parsed.worldName
         : `World #${parsed.seed}`,
     seed: sanitizeNumericSeed(parsed.seed),
-    mode:
-      parsed.mode === 'survival'
-        ? 'survival'
-        : parsed.mode === 'zoo'
-        ? 'zoo'
-        : 'explorer',
+    mode: parsed.mode === 'survival' ? 'survival' : 'explorer',
     playerX: parsed.playerX,
     playerY: parsed.playerY,
     playerHp: typeof parsed.playerHp === 'number' ? parsed.playerHp : 100,
@@ -155,11 +150,7 @@ export function loadSettings(): GameSettings {
           ? parsed.soundEnabled
           : DEFAULT_SETTINGS.soundEnabled,
       defaultMode:
-        parsed.defaultMode === 'survival'
-          ? 'survival'
-          : parsed.defaultMode === 'zoo'
-          ? 'zoo'
-          : 'explorer',
+        parsed.defaultMode === 'survival' ? 'survival' : 'explorer',
       wsUrlOverride:
         typeof parsed.wsUrlOverride === 'string' ? parsed.wsUrlOverride : '',
     };

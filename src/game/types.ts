@@ -76,14 +76,7 @@ export type KeyId =
   | 'frost_key'
   | 'wind_key';
 
-export type GameMode = 'explorer' | 'survival' | 'zoo';
-
-export interface ZooExhibit {
-  id: string;
-  kind: CritterId;
-  name: string;
-  happiness: number;
-}
+export type GameMode = 'explorer' | 'survival';
 
 export type ToolId = 'knife' | 'axe' | 'pickaxe';
 

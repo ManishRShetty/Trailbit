@@ -111,7 +111,7 @@ export function TouchControls({
               : 'border-white/20 bg-slate-900/75 text-slate-200 active:bg-slate-700'
           }`}
         >
-          {mode === 'survival' ? 'Feed/Talk' : mode === 'zoo' ? 'Adopt/Talk' : 'Talk'}
+          {mode === 'survival' ? 'Feed/Talk' : 'Talk'}
         </button>
       </div>
     </div>
