@@ -3,6 +3,18 @@
 import Image from 'next/image';
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowsClockwise,
+  CheckCircle,
+  Compass,
+  DiceFive,
+  GearSix,
+  GlobeHemisphereWest,
+  Play,
+  Sword,
+  Trash,
+  UsersThree,
+} from '@phosphor-icons/react';
+import {
   formatBytes,
   generateNumericSeed,
   getStorageBreakdown,
@@ -137,41 +149,34 @@ export function GameLauncher({
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(18,11,5,0.35)_0%,rgba(10,6,3,0.82)_100%)]" />
 
       <div className="relative z-10 my-4 w-full max-w-2xl">
-        {/* Wooden Vine Signboard Header */}
-        <div className="relative mx-auto mb-3 flex min-h-[112px] w-full max-w-xl items-center justify-between px-8 py-4 sm:min-h-[126px] sm:px-10">
+        {/* Clean Big Logo Header + Top-Right Icon-Only Update Button */}
+        <div className="relative mb-4 flex flex-col items-center justify-center pt-1">
           <Image
-            src="/ui/launcher_banner.png"
-            alt="Wooden Signboard"
-            fill
+            src="/trailbitlogo.png"
+            alt="Trailbit"
+            width={180}
+            height={110}
             unoptimized
-            className="pointer-events-none object-fill drop-shadow-[0_10px_20px_rgba(0,0,0,0.65)] [image-rendering:pixelated]"
+            priority
+            className="h-auto w-44 drop-shadow-[0_10px_24px_rgba(0,0,0,0.75)] sm:w-52"
           />
-          <div className="relative z-10 flex items-center gap-3">
-            <Image
-              src="/trailbitlogo.png"
-              alt="Trailbit Logo"
-              width={50}
-              height={50}
-              unoptimized
-              className="rounded-xl border-2 border-[#3b200e] bg-[#2a170b]/80 shadow-md"
-            />
-            <div>
-              <h1 className="text-xl font-black tracking-tight text-amber-100 drop-shadow-[0_2px_2px_rgba(40,18,5,0.95)] sm:text-2xl">
-                Trailbit
-              </h1>
-              <p className="text-[11px] font-bold text-amber-200/95 drop-shadow-[0_1px_1px_rgba(40,18,5,0.95)]">
-                v{APP_VERSION} • by No Park
-              </p>
-            </div>
-          </div>
+          <p className="mt-1 text-[11px] font-bold tracking-wide text-amber-200/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            v{APP_VERSION} • by No Park
+          </p>
 
           <button
             type="button"
             onClick={handleManualUpdateCheck}
             disabled={checkingUpdate}
-            className="relative z-10 rounded-xl border-2 border-[#3b200e] bg-[#2a170b]/90 px-3 py-1.5 text-[11px] font-extrabold text-amber-100 shadow transition hover:bg-[#3b200e] disabled:opacity-50"
+            title="Check for Updates"
+            aria-label="Check for Updates"
+            className="absolute top-1 right-1 flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#3b200e] bg-[#2a170b]/90 text-amber-200 shadow-lg transition hover:bg-[#3b200e] hover:text-amber-100 disabled:opacity-50"
           >
-            {checkingUpdate ? 'Checking...' : 'Updates'}
+            <ArrowsClockwise
+              size={18}
+              weight="bold"
+              className={checkingUpdate ? 'animate-spin' : ''}
+            />
           </button>
         </div>
 
@@ -202,8 +207,9 @@ export function GameLauncher({
           )}
 
           {updateInfo && !updateInfo.hasUpdate && (
-            <div className="mb-4 rounded-xl border border-emerald-400/30 bg-emerald-950/60 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
-              ✓ Trailbit is up to date (v{updateInfo.currentVersion})
+            <div className="mb-4 flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-950/60 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
+              <CheckCircle size={15} weight="fill" className="text-emerald-400" />
+              <span>Trailbit is up to date (v{updateInfo.currentVersion})</span>
             </div>
           )}
 
@@ -211,22 +217,23 @@ export function GameLauncher({
           <div className="mb-4 flex gap-2 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/90 p-1.5">
             {(
               [
-                { id: 'worlds', label: '🌍 Worlds' },
-                { id: 'multiplayer', label: '🌐 Join Friend' },
-                { id: 'settings', label: '⚙️ Settings' },
+                { id: 'worlds', label: 'Worlds', Icon: GlobeHemisphereWest },
+                { id: 'multiplayer', label: 'Join Friend', Icon: UsersThree },
+                { id: 'settings', label: 'Settings', Icon: GearSix },
               ] as const
-            ).map((t) => (
+            ).map(({ id, label, Icon }) => (
               <button
-                key={t.id}
+                key={id}
                 type="button"
-                onClick={() => setTab(t.id)}
-                className={`flex-1 rounded-xl py-2 text-xs font-extrabold transition ${
-                  tab === t.id
+                onClick={() => setTab(id)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
+                  tab === id
                     ? 'border border-[#e3a857]/40 bg-[#7c4824] text-amber-100 shadow-inner'
                     : 'text-amber-200/70 hover:bg-[#3b200e]/70 hover:text-amber-100'
                 }`}
               >
-                {t.label}
+                <Icon size={15} weight="duotone" />
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -267,9 +274,9 @@ export function GameLauncher({
                       type="button"
                       onClick={() => setSeedInput(generateNumericSeed())}
                       title="Randomize Numeric Seed"
-                      className="rounded-xl border border-[#6e4022] bg-[#3b200e] px-3 py-2 text-xs hover:bg-[#522d14]"
+                      className="flex items-center justify-center rounded-xl border border-[#6e4022] bg-[#3b200e] px-3 py-2 text-amber-200 hover:bg-[#522d14]"
                     >
-                      🎲
+                      <DiceFive size={16} weight="duotone" />
                     </button>
                   </div>
                 </div>
@@ -281,7 +288,7 @@ export function GameLauncher({
                         key={m}
                         type="button"
                         onClick={() => setNewMode(m)}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold capitalize transition ${
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold capitalize transition ${
                           newMode === m
                             ? m === 'survival'
                               ? 'border-rose-400/50 bg-rose-700 text-white shadow'
@@ -289,16 +296,22 @@ export function GameLauncher({
                             : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
                         }`}
                       >
-                        {m === 'survival' ? '⚔️ Survival' : '🌿 Explorer'}
+                        {m === 'survival' ? (
+                          <Sword size={14} weight="duotone" />
+                        ) : (
+                          <Compass size={14} weight="duotone" />
+                        )}
+                        <span>{m}</span>
                       </button>
                     ))}
                   </div>
 
                   <button
                     type="submit"
-                    className="rounded-xl border-b-4 border-emerald-800 bg-emerald-600 px-5 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
+                    className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 px-5 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
                   >
-                    Create &amp; Play ▶
+                    <span>Create &amp; Play</span>
+                    <Play size={13} weight="fill" />
                   </button>
                 </div>
               </form>
@@ -345,16 +358,18 @@ export function GameLauncher({
                           <button
                             type="button"
                             onClick={() => onDeleteWorld(w.id)}
-                            className="rounded-xl border border-rose-500/30 bg-rose-950/70 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-900"
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-950/70 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-900"
                           >
-                            Delete
+                            <Trash size={13} weight="duotone" />
+                            <span>Delete</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => onPlayWorld(w)}
-                            className="rounded-xl border-b-3 border-amber-700 bg-amber-500 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                            className="inline-flex items-center gap-1 rounded-xl border-b-3 border-amber-700 bg-amber-500 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
                           >
-                            Play ▶
+                            <span>Play</span>
+                            <Play size={12} weight="fill" />
                           </button>
                         </div>
                       </div>
@@ -430,9 +445,10 @@ export function GameLauncher({
               </div>
               <button
                 type="submit"
-                className="w-full rounded-xl border-b-4 border-emerald-800 bg-emerald-600 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
               >
-                Join Room &amp; Play ▶
+                <span>Join Room &amp; Play</span>
+                <Play size={13} weight="fill" />
               </button>
             </form>
           )}
