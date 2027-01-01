@@ -170,6 +170,7 @@ export interface DlcPack {
 export interface GameSettings {
   cameraTilePx: 48 | 64 | 80;
   showLabels: boolean;
+  showCoordinates?: boolean;
   soundEnabled: boolean;
   defaultMode: GameMode;
   wsUrlOverride: string;

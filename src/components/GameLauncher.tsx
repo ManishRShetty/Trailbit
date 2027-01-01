@@ -9,10 +9,13 @@ import {
   DiceFive,
   GearSix,
   GlobeHemisphereWest,
+  MapPin,
   Play,
+  Plus,
   Sword,
   Trash,
   UsersThree,
+  X,
 } from '@phosphor-icons/react';
 import {
   formatBytes,
@@ -58,10 +61,13 @@ export function GameLauncher({
   onJoinMultiplayer,
   onUpdateSettings,
 }: GameLauncherProps) {
-  const [tab, setTab] = useState<'worlds' | 'multiplayer' | 'settings'>('worlds');
+  const [tab, setTab] = useState<'worlds' | 'multiplayer'>('worlds');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [worldName, setWorldName] = useState('');
   const [seedInput, setSeedInput] = useState(() => generateNumericSeed());
   const [newMode, setNewMode] = useState<GameMode>(settings.defaultMode);
+  const [showCoords, setShowCoords] = useState(settings.showCoordinates !== false);
 
   const [mpName, setMpName] = useState('Explorer');
   const [mpRoom, setMpRoom] = useState('public');
@@ -84,7 +90,7 @@ export function GameLauncher({
   }, []);
 
   useEffect(() => {
-    if (tab !== 'settings') return;
+    if (!settingsOpen) return;
     let active = true;
     const rafId = requestAnimationFrame(() => {
       setDlcPacks(loadDlcPacks());
@@ -96,7 +102,7 @@ export function GameLauncher({
       active = false;
       cancelAnimationFrame(rafId);
     };
-  }, [tab, worlds.length]);
+  }, [settingsOpen, worlds.length]);
 
   const handleManualUpdateCheck = async () => {
     setCheckingUpdate(true);
@@ -109,6 +115,10 @@ export function GameLauncher({
     e.preventDefault();
     const numericSeed = sanitizeNumericSeed(seedInput);
     const cleanName = worldName.trim() || `World #${numericSeed}`;
+    if ((settings.showCoordinates !== false) !== showCoords) {
+      onUpdateSettings({ ...settings, showCoordinates: showCoords });
+    }
+    setCreateOpen(false);
     onCreateWorld(cleanName, numericSeed, newMode);
   };
 
@@ -180,8 +190,8 @@ export function GameLauncher({
           </button>
         </div>
 
-        {/* Carved Oak-Wood Main Container */}
-        <div className="rounded-3xl border-4 border-[#3b200e] bg-[#4a2b14]/92 p-5 shadow-[0_22px_55px_rgba(0,0,0,0.75)] ring-1 ring-[#c28546]/35 backdrop-blur-sm sm:p-6">
+        {/* Carved Oak-Wood Main Container (Fixed height so tabs never jump) */}
+        <div className="flex h-[min(500px,calc(100dvh-210px))] flex-col rounded-3xl border-4 border-[#3b200e] bg-[#4a2b14]/92 p-5 shadow-[0_22px_55px_rgba(0,0,0,0.75)] ring-1 ring-[#c28546]/35 backdrop-blur-sm sm:p-6">
           {/* Update Banner */}
           {updateInfo?.hasUpdate && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400/50 bg-[#2a170b]/90 p-3.5">
@@ -219,7 +229,6 @@ export function GameLauncher({
               [
                 { id: 'worlds', label: 'Worlds', Icon: GlobeHemisphereWest },
                 { id: 'multiplayer', label: 'Join Friend', Icon: UsersThree },
-                { id: 'settings', label: 'Settings', Icon: GearSix },
               ] as const
             ).map(({ id, label, Icon }) => (
               <button
@@ -238,83 +247,25 @@ export function GameLauncher({
             ))}
           </div>
 
+          {/* Scrollable Tab Content Area */}
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {/* Tab 1: Worlds */}
           {tab === 'worlds' && (
             <div className="flex flex-col gap-4">
-              {/* Create New World */}
-              <form
-                onSubmit={handleCreateSubmit}
-                className="rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/85 p-4"
+              {/* Single Create New World Trigger Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSeedInput(generateNumericSeed());
+                  setNewMode(settings.defaultMode);
+                  setShowCoords(settings.showCoordinates !== false);
+                  setCreateOpen(true);
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow transition hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
               >
-                <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                  Create New World
-                </h2>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    value={worldName}
-                    onChange={(e) => setWorldName(e.target.value)}
-                    placeholder="World name (optional)..."
-                    className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
-                  />
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={seedInput}
-                      onChange={(e) =>
-                        setSeedInput(
-                          e.target.value.replace(/[^0-9]/g, '').slice(0, 12)
-                        )
-                      }
-                      placeholder="Numeric seed..."
-                      className="flex-1 rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setSeedInput(generateNumericSeed())}
-                      title="Randomize Numeric Seed"
-                      className="flex items-center justify-center rounded-xl border border-[#6e4022] bg-[#3b200e] px-3 py-2 text-amber-200 hover:bg-[#522d14]"
-                    >
-                      <DiceFive size={16} weight="duotone" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-1.5">
-                    {(['survival', 'explorer'] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setNewMode(m)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold capitalize transition ${
-                          newMode === m
-                            ? m === 'survival'
-                              ? 'border-rose-400/50 bg-rose-700 text-white shadow'
-                              : 'border-emerald-400/50 bg-emerald-700 text-white shadow'
-                            : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
-                        }`}
-                      >
-                        {m === 'survival' ? (
-                          <Sword size={14} weight="duotone" />
-                        ) : (
-                          <Compass size={14} weight="duotone" />
-                        )}
-                        <span>{m}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 px-5 py-2 text-xs font-extrabold text-white shadow transition hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
-                  >
-                    <span>Create &amp; Play</span>
-                    <Play size={13} weight="fill" />
-                  </button>
-                </div>
-              </form>
+                <Plus size={18} weight="bold" />
+                <span>Create New World</span>
+              </button>
 
               {/* Saved Worlds */}
               <div>
@@ -322,11 +273,11 @@ export function GameLauncher({
                   Saved Worlds ({worlds.length})
                 </h2>
                 {worlds.length === 0 ? (
-                  <p className="rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/70 p-4 text-center text-xs text-amber-200/50">
-                    No saved worlds yet. Create your first world above!
+                  <p className="rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/70 p-6 text-center text-xs text-amber-200/50">
+                    No saved worlds yet. Click Create New World above to begin!
                   </p>
                 ) : (
-                  <div className="flex max-h-56 flex-col gap-2 overflow-y-auto pr-1">
+                  <div className="flex flex-col gap-2">
                     {worlds.map((w) => (
                       <div
                         key={w.id}
@@ -453,9 +404,41 @@ export function GameLauncher({
             </form>
           )}
 
-          {/* Tab 3: Settings */}
-          {tab === 'settings' && (
-            <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/85 p-4 text-xs">
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom-Right Icon-Only Settings Button */}
+      <button
+        type="button"
+        onClick={() => setSettingsOpen(true)}
+        title="Settings"
+        aria-label="Settings"
+        className="fixed right-5 bottom-5 z-20 flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[#3b200e] bg-[#4a2b14]/95 text-amber-200 shadow-xl ring-1 ring-[#c28546]/35 transition hover:bg-[#5e371a] hover:text-amber-100"
+      >
+        <GearSix size={22} weight="duotone" />
+      </button>
+
+      {/* Settings Modal */}
+      {settingsOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-3xl border-4 border-[#3b200e] bg-[#4a2b14] p-5 text-amber-50 shadow-2xl ring-1 ring-[#c28546]/35">
+            <div className="mb-4 flex items-center justify-between border-b border-[#6e4022]/60 pb-3">
+              <div className="flex items-center gap-2">
+                <GearSix size={18} weight="duotone" className="text-amber-300" />
+                <h2 className="text-base font-black text-amber-100">Settings</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#6e4022] bg-[#2a170b] text-amber-200 hover:bg-[#3b200e]"
+                aria-label="Close Settings"
+              >
+                <X size={15} weight="bold" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-3 overflow-y-auto pr-1 text-xs">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="font-extrabold text-amber-100">Camera Zoom</div>
@@ -665,9 +648,147 @@ export function GameLauncher({
                 )}
               </div>
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Create New World Options Modal */}
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleCreateSubmit}
+            className="w-full max-w-md rounded-3xl border-4 border-[#3b200e] bg-[#4a2b14] p-5 text-amber-50 shadow-2xl ring-1 ring-[#c28546]/35"
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-[#6e4022]/60 pb-3">
+              <h2 className="text-base font-black text-amber-100">
+                Create New World
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#6e4022] bg-[#2a170b] text-amber-200 hover:bg-[#3b200e]"
+                aria-label="Close"
+              >
+                <X size={15} weight="bold" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-3.5">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-amber-200">
+                  World Name
+                </label>
+                <input
+                  type="text"
+                  value={worldName}
+                  onChange={(e) => setWorldName(e.target.value)}
+                  placeholder="World name (optional)..."
+                  className="w-full rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-amber-200">
+                  World Seed
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={seedInput}
+                    onChange={(e) =>
+                      setSeedInput(
+                        e.target.value.replace(/[^0-9]/g, '').slice(0, 12)
+                      )
+                    }
+                    placeholder="Numeric seed..."
+                    className="flex-1 rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSeedInput(generateNumericSeed())}
+                    title="Randomize Numeric Seed"
+                    className="flex items-center justify-center rounded-xl border border-[#6e4022] bg-[#2a170b] px-3 py-2 text-amber-200 hover:bg-[#3b200e]"
+                  >
+                    <DiceFive size={16} weight="duotone" />
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-bold text-amber-200">
+                  Game Mode
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['survival', 'explorer'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setNewMode(m)}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold capitalize transition ${
+                        newMode === m
+                          ? m === 'survival'
+                            ? 'border-rose-400/50 bg-rose-700 text-white shadow'
+                            : 'border-emerald-400/50 bg-emerald-700 text-white shadow'
+                          : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                      }`}
+                    >
+                      {m === 'survival' ? (
+                        <Sword size={14} weight="duotone" />
+                      ) : (
+                        <Compass size={14} weight="duotone" />
+                      )}
+                      <span>{m}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[#6e4022]/70 bg-[#2a170b]/80 px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <MapPin size={16} weight="duotone" className="text-amber-300" />
+                  <div>
+                    <div className="text-xs font-bold text-amber-100">
+                      Show Coordinates
+                    </div>
+                    <div className="text-[10px] text-amber-200/60">
+                      Display X, Y position on top HUD
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCoords((v) => !v)}
+                  className={`rounded-lg border px-3 py-1 text-xs font-bold ${
+                    showCoords
+                      ? 'border-emerald-400/50 bg-emerald-700 text-white'
+                      : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/60'
+                  }`}
+                >
+                  {showCoords ? 'On' : 'Off'}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="flex-1 rounded-xl border border-[#6e4022] bg-[#2a170b] py-2.5 text-xs font-bold text-amber-200 hover:bg-[#3b200e]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 py-2.5 text-xs font-extrabold text-white shadow hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
+              >
+                <span>Create &amp; Play</span>
+                <Play size={13} weight="fill" />
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

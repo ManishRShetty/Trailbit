@@ -8,6 +8,7 @@ const DLC_STORAGE_KEY = 'trailbit_dlcs_v1';
 export const DEFAULT_SETTINGS: GameSettings = {
   cameraTilePx: 64,
   showLabels: true,
+  showCoordinates: true,
   soundEnabled: true,
   defaultMode: 'survival',
   wsUrlOverride: '',
@@ -148,6 +149,10 @@ export function loadSettings(): GameSettings {
         typeof parsed.showLabels === 'boolean'
           ? parsed.showLabels
           : DEFAULT_SETTINGS.showLabels,
+      showCoordinates:
+        typeof parsed.showCoordinates === 'boolean'
+          ? parsed.showCoordinates
+          : DEFAULT_SETTINGS.showCoordinates,
       soundEnabled:
         typeof parsed.soundEnabled === 'boolean'
           ? parsed.soundEnabled

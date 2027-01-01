@@ -2365,7 +2365,9 @@ export function GameView() {
             {/* Coordinates on parchment scroll */}
             <div className="absolute top-[48%] right-[24.5%] bottom-[16%] left-[55.5%] flex items-center justify-center px-1">
               <span className="truncate font-mono text-[10px] font-extrabold text-[#3f1d0b] sm:text-[11px]">
-                {coords.x}, {coords.y}
+                {settings.showCoordinates === false
+                  ? '---, ---'
+                  : `${coords.x}, ${coords.y}`}
               </span>
             </div>
             {/* Time of Day inside right recessed slot */}
