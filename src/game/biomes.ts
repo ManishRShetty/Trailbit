@@ -80,6 +80,21 @@ export const STRUCTURE_CATALOG: Record<
     interactionText:
       'You draw a sip of cool, clear water from the desert well. Refreshing!',
   },
+  log_wall: {
+    name: 'Log Wall',
+    description: 'Sturdy stacked timber walls for your rescue base.',
+    interactionText: 'Solid oak logs stacked tightly together.',
+  },
+  wood_fence: {
+    name: 'Wooden Fence',
+    description: 'A cozy wooden enclosure fence to keep rescued animals safe.',
+    interactionText: 'Sturdy wooden rails keeping the enclosure secure.',
+  },
+  torch: {
+    name: 'Camp Torch',
+    description: 'A warm flickering torch that lights up the night.',
+    interactionText: 'The torch crackles brightly, pushing back the dark.',
+  },
 };
 
 export interface CritterDefinition {

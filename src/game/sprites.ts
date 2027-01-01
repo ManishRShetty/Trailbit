@@ -167,6 +167,18 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
       sh: 64,
     },
   },
+  wood_floor: {
+    id: 'wood_floor',
+    gridSize: 16,
+    placeholder: { bg: '#8e5a30' },
+    sheet: {
+      src: '/sprites/modular/wood_floor.png',
+      sx: 0,
+      sy: 0,
+      sw: 32,
+      sh: 32,
+    },
+  },
 
   // Props (Trees are 2 blocks tall!)
   oak_tree: {
@@ -363,6 +375,42 @@ export const SPRITE_REGISTRY: Record<SpriteKey, SpriteDescriptor> = {
     },
     sheet: {
       src: '/sprites/structures.png',
+      sx: 0,
+      sy: 0,
+      sw: 32,
+      sh: 32,
+    },
+  },
+  log_wall: {
+    id: 'log_wall',
+    gridSize: 16,
+    placeholder: { bg: '#704422', border: '#2a160a', label: 'WALL' },
+    sheet: {
+      src: '/sprites/modular/log_wall.png',
+      sx: 0,
+      sy: 0,
+      sw: 32,
+      sh: 32,
+    },
+  },
+  wood_fence: {
+    id: 'wood_fence',
+    gridSize: 16,
+    placeholder: { bg: '#905c30', border: '#2e180a', label: 'FENCE' },
+    sheet: {
+      src: '/sprites/modular/wood_fence.png',
+      sx: 0,
+      sy: 0,
+      sw: 32,
+      sh: 32,
+    },
+  },
+  torch: {
+    id: 'torch',
+    gridSize: 16,
+    placeholder: { bg: '#fb923c', border: '#7c2d12', label: 'TORCH' },
+    sheet: {
+      src: '/sprites/modular/torch.png',
       sx: 0,
       sy: 0,
       sw: 32,
@@ -1449,6 +1497,7 @@ const TILE_LAYER_PRIORITY: Record<TileId, number> = {
   snow: 8,
   ice: 8,
   stone_path: 9,
+  wood_floor: 9,
 };
 
 const ditherEdgeCache = new Map<string, HTMLCanvasElement>();

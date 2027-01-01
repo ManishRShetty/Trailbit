@@ -716,7 +716,11 @@ export function GameView() {
       const inRange =
         Math.hypot(tx + 0.5 - playerRef.current.x, ty + 0.5 - playerRef.current.y) <=
         3.8;
-      const isSolidItem = item === 'berry_bush' || item === 'cozy_cabin';
+      const isSolidItem =
+        item === 'berry_bush' ||
+        item === 'cozy_cabin' ||
+        item === 'log_wall' ||
+        item === 'wood_fence';
       const onPlayer =
         tx === Math.floor(playerRef.current.x) &&
         ty === Math.floor(playerRef.current.y);
@@ -756,8 +760,8 @@ export function GameView() {
     }
 
     const { tx, ty, tile } = target;
-    if (active.item === 'stone_path') {
-      tile.tile = 'stone_path';
+    if (active.item === 'stone_path' || active.item === 'wood_floor') {
+      tile.tile = active.item;
       tile.prop = null;
       tile.solid = false;
     } else if (active.item === 'flower_patch' || active.item === 'berry_bush') {
@@ -766,7 +770,10 @@ export function GameView() {
     } else {
       tile.structure = active.item;
       tile.prop = null;
-      tile.solid = active.item === 'cozy_cabin';
+      tile.solid =
+        active.item === 'cozy_cabin' ||
+        active.item === 'log_wall' ||
+        active.item === 'wood_fence';
     }
     sfx.playTame();
 
@@ -982,7 +989,81 @@ export function GameView() {
       }
     }
 
-    if (!bestTile || !bestTile.prop) return;
+    if (!bestTile || !bestTile.prop) {
+      // 3. Break & Refund player-built structures or modular floors (Axe/Pickaxe: 1 hit, Knife: 2 hits)
+      const BREAKABLE_REFUNDS: Record<string, { wood: number; stone: number; isStone?: boolean }> = {
+        log_wall: { wood: 2, stone: 0 },
+        wood_fence: { wood: 1, stone: 0 },
+        torch: { wood: 1, stone: 0 },
+        campfire: { wood: 3, stone: 0 },
+        cozy_cabin: { wood: 6, stone: 4 },
+        wood_floor: { wood: 1, stone: 0 },
+        stone_path: { wood: 0, stone: 2, isStone: true },
+      };
+      let buildTile: WorldTile | null = null;
+      let buildKind: string | null = null;
+      let buildDist = 1.95;
+      for (let oy = -2; oy <= 2; oy++) {
+        for (let ox = -2; ox <= 2; ox++) {
+          const t = gen.getTile(tx + ox, ty + oy);
+          const candidate =
+            t.structure && BREAKABLE_REFUNDS[t.structure]
+              ? t.structure
+              : BREAKABLE_REFUNDS[t.tile]
+              ? t.tile
+              : null;
+          if (candidate) {
+            const d = Math.hypot(
+              t.x + 0.5 - playerRef.current.x,
+              t.y + 0.5 - playerRef.current.y
+            );
+            if (d < buildDist) {
+              buildDist = d;
+              buildTile = t;
+              buildKind = candidate;
+            }
+          }
+        }
+      }
+      if (!buildTile || !buildKind) return;
+      const refund = BREAKABLE_REFUNDS[buildKind];
+      const hasTool =
+        (refund.isStone && tool === 'pickaxe') ||
+        (!refund.isStone && tool === 'axe') ||
+        tool === 'axe' ||
+        tool === 'pickaxe';
+      const needed = hasTool ? 1 : 2;
+      const bKey = `build:${buildTile.x},${buildTile.y}`;
+      const hitsNow = (propHitsRef.current.get(bKey) ?? 0) + 1;
+      if (refund.isStone) sfx.playMine();
+      else sfx.playChop();
+      if (hitsNow < needed) {
+        propHitsRef.current.set(bKey, hitsNow);
+        showToast(`Dismantling ${buildKind.replace('_', ' ')} (${hitsNow}/${needed})...`);
+        return;
+      }
+      propHitsRef.current.delete(bKey);
+      if (buildTile.structure === buildKind) {
+        buildTile.structure = null;
+        buildTile.solid = false;
+      } else {
+        buildTile.tile = 'grass';
+      }
+      if (modeRef.current === 'survival') {
+        woodRef.current += refund.wood;
+        stoneRef.current += refund.stone;
+        setWoodCount(woodRef.current);
+        setStoneCount(stoneRef.current);
+        const parts = [
+          refund.wood > 0 ? `+${refund.wood} 🪵` : '',
+          refund.stone > 0 ? `+${refund.stone} 🪨` : '',
+        ].filter(Boolean);
+        showToast(`Removed ${buildKind.replace('_', ' ')} (${parts.join(' ')})!`);
+      } else {
+        showToast(`Removed ${buildKind.replace('_', ' ')}!`);
+      }
+      return;
+    }
 
     const prop = bestTile.prop;
     const isTree = prop === 'oak_tree' || prop === 'pine_tree' || prop === 'snow_pine';
@@ -1707,12 +1788,15 @@ export function GameView() {
                   const structKey = tile.structure;
                   if (
                     structKey === 'campfire' ||
+                    structKey === 'torch' ||
                     structKey === 'cozy_cabin' ||
                     structKey === 'forest_shrine'
                   ) {
                     const radiusTiles =
                       structKey === 'campfire'
                         ? 3.8
+                        : structKey === 'torch'
+                        ? 3.0
                         : structKey === 'cozy_cabin'
                         ? 3.2
                         : 2.6;

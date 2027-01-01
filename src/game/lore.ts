@@ -22,6 +22,15 @@ export const LORE_FRAGMENTS: Record<StructureId, string[]> = {
     'Carved Stone: "The Dune Lion prowls far from the oasis—bring your strongest squad."',
     'Traveler Note: "Even in the hottest dunes, a Giant Crocodile guards the distant beaches."',
   ],
+  log_wall: [
+    'Builder Note: "Sturdy stacked oak logs—strong enough to shelter your rescue base from wild predators."',
+  ],
+  wood_fence: [
+    'Rescuer Note: "Wooden rails keep healed wildlife safe inside your sanctuary enclosure."',
+  ],
+  torch: [
+    'Campfire Tip: "Place torches around camp to push back the night darkness."',
+  ],
 };
 
 export function pickLoreForTile(

@@ -3,10 +3,14 @@
 import React from 'react';
 
 export type ZooBuildItemId =
+  | 'wood_floor'
   | 'stone_path'
+  | 'log_wall'
+  | 'wood_fence'
+  | 'torch'
+  | 'campfire'
   | 'flower_patch'
   | 'berry_bush'
-  | 'campfire'
   | 'cozy_cabin';
 
 interface ZooManagerModalProps {
@@ -26,12 +30,44 @@ const BUILD_ITEMS: {
   stoneCost: number;
 }[] = [
   {
+    id: 'wood_floor',
+    label: 'Wood Floor',
+    desc: 'Warm oak plank flooring for your base',
+    icon: '🪵',
+    woodCost: 1,
+    stoneCost: 0,
+  },
+  {
     id: 'stone_path',
     label: 'Stone Path',
     desc: 'Pave clean walkways at your feet',
     icon: '🪨',
     woodCost: 0,
     stoneCost: 2,
+  },
+  {
+    id: 'log_wall',
+    label: 'Log Wall',
+    desc: 'Solid timber wall for shelter rooms',
+    icon: '🧱',
+    woodCost: 2,
+    stoneCost: 0,
+  },
+  {
+    id: 'wood_fence',
+    label: 'Wooden Fence',
+    desc: 'Build animal rescue enclosures',
+    icon: '🚧',
+    woodCost: 1,
+    stoneCost: 0,
+  },
+  {
+    id: 'torch',
+    label: 'Torch',
+    desc: 'Warm glowing light for night safety',
+    icon: '🔥',
+    woodCost: 1,
+    stoneCost: 0,
   },
   {
     id: 'flower_patch',

@@ -16,7 +16,8 @@ export type TileId =
   | 'desert_sand'
   | 'snow'
   | 'ice'
-  | 'stone_path';
+  | 'stone_path'
+  | 'wood_floor';
 
 export type PropId =
   | 'oak_tree'
@@ -34,7 +35,10 @@ export type StructureId =
   | 'campfire'
   | 'ancient_ruins'
   | 'forest_shrine'
-  | 'desert_oasis_well';
+  | 'desert_oasis_well'
+  | 'log_wall'
+  | 'wood_fence'
+  | 'torch';
 
 export type CritterId =
   | 'bunny'
