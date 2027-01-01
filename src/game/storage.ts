@@ -42,6 +42,13 @@ function normalizeSave(parsed: Partial<SaveState>, fallbackId = 'world-1'): Save
         : `World #${parsed.seed}`,
     seed: sanitizeNumericSeed(parsed.seed),
     mode: parsed.mode === 'survival' ? 'survival' : 'explorer',
+    difficulty:
+      parsed.difficulty === 'easy' ||
+      parsed.difficulty === 'normal' ||
+      parsed.difficulty === 'hard' ||
+      parsed.difficulty === 'hardcore'
+        ? parsed.difficulty
+        : 'normal',
     playerX: parsed.playerX,
     playerY: parsed.playerY,
     playerHp: typeof parsed.playerHp === 'number' ? parsed.playerHp : 100,

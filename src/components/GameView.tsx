@@ -60,6 +60,7 @@ import {
   BiomeId,
   BossId,
   CritterId,
+  DifficultyMode,
   DiscoveryEntry,
   GameMode,
   GameSettings,
@@ -155,7 +156,8 @@ export function GameView() {
     facing: 'up' | 'down' | 'left' | 'right';
     hp: number;
   }>({ x: 0.5, y: 0.5, facing: 'down', hp: 100 });
-  const modeRef = useRef<GameMode>('explorer');
+  const modeRef = useRef<GameMode>('survival');
+  const difficultyRef = useRef<DifficultyMode>('normal');
   const activeToolRef = useRef<ToolId>('knife');
   const unlockedToolsRef = useRef<ToolId[]>(['knife']);
   const hasChoppedTreeRef = useRef(false);
@@ -235,6 +237,8 @@ export function GameView() {
   const [zooOpen, setZooOpen] = useState(false);
   const [prologueOpen, setPrologueOpen] = useState(false);
   const [ambushModalOpen, setAmbushModalOpen] = useState(false);
+  const [hardcoreGameOver, setHardcoreGameOver] = useState(false);
+  const [hardcoreKiller, setHardcoreKiller] = useState('');
   const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
   const [onlineCount, setOnlineCount] = useState(0);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -331,7 +335,8 @@ export function GameView() {
       worldName?: string,
       savedWood?: number,
       savedStone?: number,
-      savedTribeAmbush?: boolean
+      savedTribeAmbush?: boolean,
+      savedDifficulty?: DifficultyMode
     ) => {
       const numericSeed = sanitizeNumericSeed(nextSeed);
       const gen = new InfiniteWorldGenerator(numericSeed);
@@ -371,6 +376,7 @@ export function GameView() {
         hp: nextHp,
       };
       modeRef.current = nextMode;
+      difficultyRef.current = savedDifficulty ?? 'normal';
       meatRef.current = nextMeat;
       woodRef.current = savedWood ?? 0;
       stoneRef.current = savedStone ?? 0;
@@ -449,6 +455,7 @@ export function GameView() {
         worldName: worldNameRef.current,
         seed: gen.seedStr,
         mode: nextMode,
+        difficulty: difficultyRef.current,
         playerX: spawn.x,
         playerY: spawn.y,
         playerHp: nextHp,
@@ -1100,10 +1107,11 @@ export function GameView() {
       zooOpen ||
       prologueOpen ||
       ambushModalOpen ||
+      hardcoreGameOver ||
       devOpen ||
       Boolean(activeBattle);
     inLauncherRef.current = inLauncher;
-  }, [inLauncher, menuOpen, logOpen, zooOpen, prologueOpen, ambushModalOpen, devOpen, activeBattle]);
+  }, [inLauncher, menuOpen, logOpen, zooOpen, prologueOpen, ambushModalOpen, hardcoreGameOver, devOpen, activeBattle]);
 
   const handleDash = useCallback(() => {
     if (pausedRef.current || dashCooldownRef.current > 0) return;
@@ -1197,6 +1205,7 @@ export function GameView() {
         worldName: worldNameRef.current,
         seed: worldRef.current.seedStr,
         mode: modeRef.current,
+        difficulty: difficultyRef.current,
         playerX: playerRef.current.x,
         playerY: playerRef.current.y,
         playerHp: playerRef.current.hp,
@@ -1436,9 +1445,24 @@ export function GameView() {
           onPlayerDamaged: (amount, attackerName) => {
             if (modeRef.current !== 'survival') return;
             if (dashTimerRef.current > 0) return; // i-frames during Dodge Dash
+            const diffMult =
+              difficultyRef.current === 'easy'
+                ? 0.65
+                : difficultyRef.current === 'hard'
+                ? 1.45
+                : difficultyRef.current === 'hardcore'
+                ? 1.6
+                : 1;
+            const scaledDmg = Math.max(1, Math.round(amount * diffMult));
             sfx.playHurt();
-            playerRef.current.hp = Math.max(0, playerRef.current.hp - amount);
+            playerRef.current.hp = Math.max(0, playerRef.current.hp - scaledDmg);
             if (playerRef.current.hp <= 0) {
+              if (difficultyRef.current === 'hardcore') {
+                setPlayerHp(0);
+                setHardcoreKiller(attackerName);
+                setHardcoreGameOver(true);
+                return;
+              }
               const spawn = respawnPointRef.current ?? gen.findSafeSpawn();
               playerRef.current.x = spawn.x;
               playerRef.current.y = spawn.y;
@@ -2037,7 +2061,8 @@ export function GameView() {
       w.worldName,
       w.woodCount,
       w.stoneCount,
-      w.tribeAmbushTriggered
+      w.tribeAmbushTriggered,
+      w.difficulty
     );
     if (isNativeAppPlatform()) {
       mpClientRef.current?.connect(
@@ -2055,12 +2080,14 @@ export function GameView() {
   const handleLauncherCreateWorld = (
     name: string,
     numericSeed: string,
-    chosenMode: GameMode
+    chosenMode: GameMode,
+    chosenDifficulty: DifficultyMode = 'normal'
   ) => {
     const id = `world-${Date.now()}`;
     inLauncherRef.current = false;
     setInLauncher(false);
     setMenuOpen(false);
+    setHardcoreGameOver(false);
     initWorld(
       numericSeed,
       undefined,
@@ -2078,7 +2105,11 @@ export function GameView() {
       false,
       null,
       id,
-      name
+      name,
+      0,
+      0,
+      false,
+      chosenDifficulty
     );
     // Prologue Setup: place a warm campfire and Lyra (companion) beside spawn in Survival story mode
     if (chosenMode === 'survival') {
@@ -2195,6 +2226,7 @@ export function GameView() {
         worldName: worldNameRef.current,
         seed: worldRef.current.seedStr,
         mode: modeRef.current,
+        difficulty: difficultyRef.current,
         playerX: playerRef.current.x,
         playerY: playerRef.current.y,
         playerHp: playerRef.current.hp,
@@ -3020,6 +3052,52 @@ export function GameView() {
           showToast(`Built ${item.replace('_', ' ')} at (${tx}, ${ty})!`);
         }}
       />
+
+      {/* Hardcore Mode Game Over Overlay */}
+      {hardcoreGameOver && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+          <div className="w-full max-w-md rounded-3xl border-2 border-red-500/50 bg-slate-950 p-6 text-center text-slate-100 shadow-2xl">
+            <div className="text-xs font-extrabold tracking-widest text-red-400 uppercase">
+              Hardcore Mode • Permadeath
+            </div>
+            <h2 className="mt-2 text-2xl font-black text-white">
+              You Have Fallen
+            </h2>
+            <p className="mt-2 text-sm text-slate-300">
+              Slain by <strong className="text-red-300">{hardcoreKiller || 'the Wildlands'}</strong> in{' '}
+              <span className="font-semibold text-amber-200">Hardcore Survival</span>.
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-slate-900/70 p-3 text-xs">
+              <div>
+                <div className="text-slate-400">Sanctuary Keys</div>
+                <div className="font-extrabold text-amber-300">
+                  {collectedKeys.length}/{ALL_KEY_IDS.length}
+                </div>
+              </div>
+              <div>
+                <div className="text-slate-400">Squad Tamed</div>
+                <div className="font-extrabold text-emerald-300">
+                  {tamedCount}/{MAX_SQUAD}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                deleteWorldState(worldIdRef.current);
+                setWorlds(loadAllWorlds());
+                setHardcoreGameOver(false);
+                setMenuOpen(false);
+                inLauncherRef.current = true;
+                setInLauncher(true);
+              }}
+              className="mt-5 w-full rounded-xl bg-red-600 py-2.5 text-xs font-extrabold text-white shadow hover:bg-red-500"
+            >
+              Delete World &amp; Return to Launcher
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Prologue Intro Modal */}
       <PrologueModal

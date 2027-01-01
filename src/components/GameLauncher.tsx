@@ -26,7 +26,7 @@ import {
   setDlcInstalled,
   StorageBreakdown,
 } from '@/game/storage';
-import { DlcPack, GameMode, GameSettings, SaveState } from '@/game/types';
+import { DifficultyMode, DlcPack, GameMode, GameSettings, SaveState } from '@/game/types';
 import {
   APP_VERSION,
   checkForUpdates,
@@ -38,7 +38,12 @@ interface GameLauncherProps {
   settings: GameSettings;
   isNativeApp: boolean;
   onPlayWorld: (world: SaveState) => void;
-  onCreateWorld: (name: string, numericSeed: string, mode: GameMode) => void;
+  onCreateWorld: (
+    name: string,
+    numericSeed: string,
+    mode: GameMode,
+    difficulty: DifficultyMode
+  ) => void;
   onDeleteWorld: (worldId: string) => void;
   onClearAllWorlds: () => void;
   onJoinMultiplayer: (
@@ -67,6 +72,7 @@ export function GameLauncher({
   const [worldName, setWorldName] = useState('');
   const [seedInput, setSeedInput] = useState(() => generateNumericSeed());
   const [newMode, setNewMode] = useState<GameMode>(settings.defaultMode);
+  const [newDifficulty, setNewDifficulty] = useState<DifficultyMode>('normal');
   const [showCoords, setShowCoords] = useState(settings.showCoordinates !== false);
 
   const [mpName, setMpName] = useState('Explorer');
@@ -119,7 +125,7 @@ export function GameLauncher({
       onUpdateSettings({ ...settings, showCoordinates: showCoords });
     }
     setCreateOpen(false);
-    onCreateWorld(cleanName, numericSeed, newMode);
+    onCreateWorld(cleanName, numericSeed, newMode, newDifficulty);
   };
 
   const normalizeWsUrl = (raw: string): string => {
@@ -258,6 +264,7 @@ export function GameLauncher({
                 onClick={() => {
                   setSeedInput(generateNumericSeed());
                   setNewMode(settings.defaultMode);
+                  setNewDifficulty('normal');
                   setShowCoords(settings.showCoordinates !== false);
                   setCreateOpen(true);
                 }}
@@ -297,6 +304,21 @@ export function GameLauncher({
                             >
                               {w.mode}
                             </span>
+                            {w.mode === 'survival' && w.difficulty && (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
+                                  w.difficulty === 'hardcore'
+                                    ? 'bg-red-600/30 text-red-200'
+                                    : w.difficulty === 'hard'
+                                    ? 'bg-orange-500/25 text-orange-200'
+                                    : w.difficulty === 'easy'
+                                    ? 'bg-teal-500/25 text-teal-200'
+                                    : 'bg-amber-500/20 text-amber-200'
+                                }`}
+                              >
+                                {w.difficulty}
+                              </span>
+                            )}
                           </div>
                           <div className="mt-0.5 flex gap-3 font-mono text-[11px] text-amber-200/65">
                             <span>Seed: {w.seed}</span>
@@ -743,6 +765,48 @@ export function GameLauncher({
                   ))}
                 </div>
               </div>
+
+              {newMode === 'survival' && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-amber-200">
+                    Difficulty
+                  </label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'easy', label: 'Easy' },
+                        { id: 'normal', label: 'Normal' },
+                        { id: 'hard', label: 'Hard' },
+                        { id: 'hardcore', label: 'Hardcore' },
+                      ] as const
+                    ).map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setNewDifficulty(d.id)}
+                        className={`rounded-xl border px-2 py-2 text-[11px] font-extrabold transition ${
+                          newDifficulty === d.id
+                            ? d.id === 'hardcore'
+                              ? 'border-red-400/70 bg-red-700 text-white shadow'
+                              : d.id === 'hard'
+                              ? 'border-orange-400/60 bg-orange-700 text-white shadow'
+                              : d.id === 'easy'
+                              ? 'border-teal-400/60 bg-teal-700 text-white shadow'
+                              : 'border-amber-400/60 bg-[#7c4824] text-amber-100 shadow'
+                            : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                        }`}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                  {newDifficulty === 'hardcore' && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-red-300">
+                      Permadeath: You only have 1 life — if you die, your world ends!
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex items-center justify-between rounded-xl border border-[#6e4022]/70 bg-[#2a170b]/80 px-3 py-2.5">
                 <div className="flex items-center gap-2">

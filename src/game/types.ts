@@ -78,6 +78,8 @@ export type KeyId =
 
 export type GameMode = 'explorer' | 'survival';
 
+export type DifficultyMode = 'easy' | 'normal' | 'hard' | 'hardcore';
+
 export type ToolId = 'knife' | 'axe' | 'pickaxe';
 
 export type AnimalBehaviorState =
@@ -181,6 +183,7 @@ export interface SaveState {
   worldName: string;
   seed: string; // numeric seed string e.g. "4829103"
   mode: GameMode;
+  difficulty?: DifficultyMode;
   playerX: number;
   playerY: number;
   playerHp: number;
