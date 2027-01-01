@@ -9,7 +9,9 @@ import {
   GlobeHemisphereWest,
   MapPin,
   Play,
+  Plus,
   Sword,
+  Trash,
   UsersThree,
   X,
 } from '@phosphor-icons/react';
@@ -24,6 +26,7 @@ import {
 } from '@/game/storage';
 import { DifficultyMode, DlcPack, GameMode, GameSettings, SaveState } from '@/game/types';
 import {
+  APP_VERSION,
   checkForUpdates,
   UpdateCheckResult,
 } from '@/game/updater';
@@ -191,22 +194,12 @@ export function GameLauncher({
           </button>
         </div>
 
-          {/* Carved Oak-Wood Main Container with 9-Slice Pixel SVG Board Frame */}
-          <div
-            className="relative flex h-[min(540px,calc(100dvh-200px))] flex-col overflow-hidden rounded-2xl px-5 py-4 shadow-[0_24px_60px_rgba(0,0,0,0.8)] sm:px-7 sm:py-5"
-            style={{
-              borderStyle: 'solid',
-              borderWidth: '18px',
-              borderImageSource: "url('/ui/launcher/board_frame.svg')",
-              borderImageSlice: '10 fill',
-              borderImageRepeat: 'stretch',
-              imageRendering: 'pixelated',
-            }}
-          >
-            <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-              {/* Update Banner */}
+          {/* 9-Slice Carved Oak-Wood Main Container */}
+          <div className="launcher-board w-full max-w-2xl p-2">
+            <div className="flex flex-col">
+              {/* Update Banner (only when an update is available) */}
               {updateInfo?.hasUpdate && (
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400/50 bg-[#2a170b]/90 p-3.5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400/50 bg-[#2a170b]/90 p-3">
                   <div>
                     <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
                       New Update Available: v{updateInfo.latestVersion}
@@ -221,7 +214,7 @@ export function GameLauncher({
                     href={updateInfo.downloadUrl || '#'}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-xl border-b-2 border-amber-700 bg-amber-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                    className="ui-btn ui-btn-gold text-xs text-[#2B1706]"
                   >
                     Download Update
                   </a>
@@ -229,7 +222,7 @@ export function GameLauncher({
               )}
 
               {/* Wooden Plank Navigation Tabs */}
-              <div className="mb-3 grid grid-cols-2 gap-3">
+              <div className="tab-track mb-3 grid grid-cols-2 gap-2">
                 {(
                   [
                     { id: 'worlds', label: 'Worlds', Icon: GlobeHemisphereWest },
@@ -242,33 +235,25 @@ export function GameLauncher({
                       key={id}
                       type="button"
                       onClick={() => setTab(id)}
-                      className={`relative flex h-10 items-center justify-center gap-1.5 rounded-xl pt-0.5 text-xs font-extrabold transition ${active
-                          ? 'text-amber-50 brightness-125 contrast-105 drop-shadow-[0_0_8px_rgba(245,158,11,0.5)]'
-                          : 'text-amber-200/70 opacity-70 hover:opacity-95'
-                        }`}
+                      className={
+                        active
+                          ? 'ui-btn ui-btn-gold flex items-center justify-center gap-1.5 text-xs text-[#2B1706]'
+                          : 'flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-xs font-bold text-amber-200/65 transition hover:bg-black/25 hover:text-amber-100'
+                      }
                     >
-                      <Image
-                        src="/ui/launcher/tab_empty.png"
-                        alt={label}
-                        fill
-                        unoptimized
-                        className="pointer-events-none object-fill"
-                      />
-                      <Icon size={15} weight="duotone" className="relative z-10" />
-                      <span className="relative z-10 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
-                        {label}
-                      </span>
+                      <Icon size={15} weight="duotone" />
+                      <span>{label}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Scrollable Tab Content Area */}
-              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              {/* Tab Content Area */}
+              <div className="flex flex-col">
                 {/* Tab 1: Worlds */}
                 {tab === 'worlds' && (
-                  <div className="flex flex-col gap-4">
-                    {/* Single Rope-and-Vine Create New World Button */}
+                  <div className="flex flex-col gap-3">
+                    {/* Full-Width 9-Slice Green CTA */}
                     <button
                       type="button"
                       onClick={() => {
@@ -278,16 +263,10 @@ export function GameLauncher({
                         setShowCoords(settings.showCoordinates !== false);
                         setCreateOpen(true);
                       }}
-                      aria-label="Create New World"
-                      className="relative mx-auto flex h-14 w-full max-w-[440px] items-center justify-center transition hover:brightness-110 active:scale-[0.99]"
+                      className="ui-btn ui-btn-green flex w-full items-center justify-center gap-2 text-sm text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
                     >
-                      <Image
-                        src="/ui/launcher/btn_create.png"
-                        alt="Create New World"
-                        fill
-                        unoptimized
-                        className="pointer-events-none object-contain drop-shadow-lg"
-                      />
+                      <Plus size={16} weight="bold" />
+                      <span>Create New World</span>
                     </button>
 
                     {/* Saved Worlds */}
@@ -296,24 +275,17 @@ export function GameLauncher({
                         Saved Worlds ({worlds.length})
                       </h2>
                       {worlds.length === 0 ? (
-                        <p className="rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/70 p-6 text-center text-xs text-amber-200/50">
+                        <p className="rounded-xl border border-[#26140A] bg-black/30 p-5 text-center text-xs text-amber-200/60">
                           No saved worlds yet. Click Create New World above to begin!
                         </p>
                       ) : (
-                        <div className="flex flex-col gap-2">
+                        <div className="flex max-h-64 flex-col gap-2.5 overflow-y-auto pr-1">
                           {worlds.map((w) => (
                             <div
                               key={w.id}
-                              className="relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl px-6 py-3.5 shadow-md"
+                              className="world-card flex flex-wrap items-center justify-between gap-4"
                             >
-                              <Image
-                                src="/ui/launcher/world_row.png"
-                                alt="World Plank"
-                                fill
-                                unoptimized
-                                className="pointer-events-none object-fill"
-                              />
-                              <div className="relative z-10">
+                              <div>
                                 <div className="flex items-center gap-2">
                                   <span className="text-sm font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                                     {w.worldName}
@@ -366,34 +338,22 @@ export function GameLauncher({
                                 </div>
                               </div>
 
-                              <div className="relative z-10 flex items-center gap-2">
+                              <div className="flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => onDeleteWorld(w.id)}
-                                  aria-label="Delete World"
-                                  className="relative h-8 w-20 transition hover:brightness-110"
+                                  className="ui-btn ui-btn-red inline-flex items-center gap-1 text-xs text-red-50"
                                 >
-                                  <Image
-                                    src="/ui/launcher/btn_delete.png"
-                                    alt="Delete"
-                                    fill
-                                    unoptimized
-                                    className="object-contain"
-                                  />
+                                  <Trash size={13} weight="duotone" />
+                                  <span>Delete</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => onPlayWorld(w)}
-                                  aria-label="Play World"
-                                  className="relative h-9 w-22 transition hover:brightness-110"
+                                  className="ui-btn ui-btn-gold inline-flex items-center gap-1 text-xs text-[#2B1706]"
                                 >
-                                  <Image
-                                    src="/ui/launcher/btn_play.png"
-                                    alt="Play"
-                                    fill
-                                    unoptimized
-                                    className="object-contain"
-                                  />
+                                  <span>Play</span>
+                                  <Play size={12} weight="fill" />
                                 </button>
                               </div>
                             </div>
@@ -477,6 +437,15 @@ export function GameLauncher({
                   </form>
                 )}
 
+              </div>
+
+              {/* Compact Footer Strip inside .launcher-board */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/30 pt-3 text-[11px] text-amber-200/75">
+                <span className="font-semibold">v{APP_VERSION} · by No Park</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
+                  <span>Trailbit is up to date</span>
+                </span>
               </div>
             </div>
           </div>

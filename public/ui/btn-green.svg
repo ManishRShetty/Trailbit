@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="48" viewBox="0 0 80 48">
+  <defs>
+    <linearGradient id="gFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#58A846" />
+      <stop offset="55%" stop-color="#3B7E32" />
+      <stop offset="100%" stop-color="#2D6326" />
+    </linearGradient>
+  </defs>
+  
+  <rect x="1" y="1" width="78" height="46" rx="9" fill="#132612" />
+  
+  <rect x="3" y="8" width="74" height="37" rx="7" fill="#1E451B" />
+  
+  <rect x="3" y="3" width="74" height="36" rx="7" fill="url(#gFace)" />
+  
+  <rect x="6" y="4.5" width="68" height="3" rx="1.5" fill="#8EE072" opacity="0.65" />
+  
+  <rect x="4" y="4" width="72" height="34" rx="6" fill="none" stroke="#6AC456" stroke-width="1" opacity="0.45" />
+  
+  <circle cx="9.5" cy="10" r="1.8" fill="#1E451B" />
+  <circle cx="9.5" cy="9.5" r="1" fill="#8EE072" />
+  <circle cx="70.5" cy="10" r="1.8" fill="#1E451B" />
+  <circle cx="70.5" cy="9.5" r="1" fill="#8EE072" />
+</svg>
