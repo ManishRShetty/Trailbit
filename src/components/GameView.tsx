@@ -83,6 +83,7 @@ import { GameLauncher } from './GameLauncher';
 import { NoParkSplash } from './NoParkSplash';
 import { PrologueModal } from './PrologueModal';
 import { SquadBattleModal } from './SquadBattleModal';
+import { StoryDialogueLine, StoryEventModal } from './StoryEventModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 import { ZooBuildItemId, ZooManagerModal } from './ZooManagerModal';
 
@@ -93,6 +94,31 @@ const SWIM_SHALLOW_MULT = 0.42;
 const SWIM_DEEP_MULT = 0.3;
 const KNIFE_DAMAGE = 25;
 const MAX_SQUAD = 6;
+
+const TRIBE_AMBUSH_LINES: StoryDialogueLine[] = [
+  {
+    speaker: 'Tribe Scout',
+    role: 'Hostile Tribe',
+    spriteSrc: '/sprites/tribe_move.png',
+    accent: 'rose',
+    text: 'There she is! The traitor who abandoned our Tribe! Surround them!',
+  },
+  {
+    speaker: 'You',
+    role: 'Explorer',
+    spriteSrc: '/sprites/player_move.png',
+    accent: 'amber',
+    text: 'Watch out — that warrior is lunging right at us!',
+  },
+  {
+    speaker: 'Lyra',
+    role: 'Partner',
+    spriteSrc: '/sprites/lyra_move.png',
+    accent: 'emerald',
+    text: 'Get back!! ...Ngh! I took the blow for you—I will be okay! Help me push them back!',
+    buttonLabel: 'Defend Lyra! ⚔️',
+  },
+];
 
 const AXE_PROPS = new Set<PropId>([
   'oak_tree',
@@ -147,6 +173,7 @@ export function GameView() {
   const reserveCompanionsRef = useRef<TamedCompanionSave[]>([]);
   const collectedKeysRef = useRef<KeyId[]>([]);
   const hunterDefeatedRef = useRef(false);
+  const tribeAmbushTriggeredRef = useRef(false);
   const activeHunterRef = useRef<WorldEntity | null>(null);
   const slashAnimRef = useRef<{ active: boolean; timer: number; tool: ToolId }>({
     active: false,
@@ -207,6 +234,7 @@ export function GameView() {
   const [devOpen, setDevOpen] = useState(false);
   const [zooOpen, setZooOpen] = useState(false);
   const [prologueOpen, setPrologueOpen] = useState(false);
+  const [ambushModalOpen, setAmbushModalOpen] = useState(false);
   const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
   const [onlineCount, setOnlineCount] = useState(0);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -302,7 +330,8 @@ export function GameView() {
       worldId?: string,
       worldName?: string,
       savedWood?: number,
-      savedStone?: number
+      savedStone?: number,
+      savedTribeAmbush?: boolean
     ) => {
       const numericSeed = sanitizeNumericSeed(nextSeed);
       const gen = new InfiniteWorldGenerator(numericSeed);
@@ -348,6 +377,7 @@ export function GameView() {
       reserveCompanionsRef.current = savedReserve ?? [];
       collectedKeysRef.current = nextKeys;
       hunterDefeatedRef.current = nextHunterDefeated;
+      tribeAmbushTriggeredRef.current = Boolean(savedTribeAmbush);
       activeHunterRef.current = null;
 
       tamedCompanionsRef.current = (savedTamed ?? []).slice(0, MAX_SQUAD).map((t) => {
@@ -434,6 +464,7 @@ export function GameView() {
         reserveCompanions: reserveCompanionsRef.current,
         collectedKeys: collectedKeysRef.current,
         hunterDefeated: hunterDefeatedRef.current,
+        tribeAmbushTriggered: tribeAmbushTriggeredRef.current,
         discoveries: discoveriesRef.current,
         lastPlayedAt: Date.now(),
       });
@@ -732,6 +763,14 @@ export function GameView() {
               sfx.playAchievement();
               collectedKeysRef.current = [...collectedKeysRef.current, bDef.keyId];
               setCollectedKeys(collectedKeysRef.current);
+              if (
+                modeRef.current === 'survival' &&
+                collectedKeysRef.current.length >= 3 &&
+                !tribeAmbushTriggeredRef.current
+              ) {
+                tribeAmbushTriggeredRef.current = true;
+                setAmbushModalOpen(true);
+              }
               const allDone =
                 collectedKeysRef.current.length >= ALL_KEY_IDS.length &&
                 !hunterDefeatedRef.current;
@@ -1060,10 +1099,11 @@ export function GameView() {
       logOpen ||
       zooOpen ||
       prologueOpen ||
+      ambushModalOpen ||
       devOpen ||
       Boolean(activeBattle);
     inLauncherRef.current = inLauncher;
-  }, [inLauncher, menuOpen, logOpen, zooOpen, prologueOpen, devOpen, activeBattle]);
+  }, [inLauncher, menuOpen, logOpen, zooOpen, prologueOpen, ambushModalOpen, devOpen, activeBattle]);
 
   const handleDash = useCallback(() => {
     if (pausedRef.current || dashCooldownRef.current > 0) return;
@@ -1172,6 +1212,7 @@ export function GameView() {
         reserveCompanions: reserveCompanionsRef.current,
         collectedKeys: collectedKeysRef.current,
         hunterDefeated: hunterDefeatedRef.current,
+        tribeAmbushTriggered: tribeAmbushTriggeredRef.current,
         discoveries: discoveriesRef.current,
         lastPlayedAt: Date.now(),
       });
@@ -1995,7 +2036,8 @@ export function GameView() {
       w.id,
       w.worldName,
       w.woodCount,
-      w.stoneCount
+      w.stoneCount,
+      w.tribeAmbushTriggered
     );
     if (isNativeAppPlatform()) {
       mpClientRef.current?.connect(
@@ -2168,6 +2210,7 @@ export function GameView() {
         reserveCompanions: reserveCompanionsRef.current,
         collectedKeys: collectedKeysRef.current,
         hunterDefeated: hunterDefeatedRef.current,
+        tribeAmbushTriggered: tribeAmbushTriggeredRef.current,
         discoveries: discoveriesRef.current,
         lastPlayedAt: Date.now(),
       });
@@ -2980,6 +3023,69 @@ export function GameView() {
       <PrologueModal
         open={prologueOpen}
         onComplete={() => setPrologueOpen(false)}
+      />
+
+      {/* Phase 3: 3-Key Tribe Ambush & Lyra Sacrifice Event */}
+      <StoryEventModal
+        open={ambushModalOpen}
+        lines={TRIBE_AMBUSH_LINES}
+        onComplete={() => {
+          setAmbushModalOpen(false);
+          const gen = worldRef.current;
+          const px = playerRef.current.x;
+          const py = playerRef.current.y;
+          // Ensure Lyra appears beside you, wounded (45 HP) from taking the hit
+          const lyraComp = tamedCompanionsRef.current.find(
+            (c) => c.id === 'companion:lyra'
+          );
+          if (lyraComp) {
+            lyraComp.hp = Math.min(lyraComp.hp, 45);
+            lyraComp.x = px + 0.9;
+            lyraComp.y = py + 0.6;
+          }
+          if (gen) {
+            const { cx, cy } = worldToChunk(Math.floor(px), Math.floor(py));
+            const ch = gen.getChunk(cx, cy);
+            const angles = [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3];
+            angles.forEach((ang, i) => {
+              const sx = px + Math.cos(ang) * 4.5;
+              const sy = py + Math.sin(ang) * 4.5;
+              const tile = gen.getTile(Math.floor(sx), Math.floor(sy));
+              const wx = tile.biome !== 'ocean' && !tile.solid ? sx : px + (i - 1) * 2.5;
+              const wy = tile.biome !== 'ocean' && !tile.solid ? sy : py + 2.5;
+              ch.entities.push({
+                id: `tribe_ambush:${Date.now()}:${i}`,
+                kind: 'player',
+                name: 'Tribe Ambusher',
+                x: wx,
+                y: wy,
+                homeX: wx,
+                homeY: wy,
+                vx: 0,
+                vy: 0,
+                facing: 'down',
+                state: 'attack_player',
+                stateTimer: 0,
+                alive: true,
+                respawnTimer: 0,
+                hp: 75,
+                maxHp: 75,
+                friendship: 0,
+                tamed: false,
+                attackCooldown: 0.4,
+                isTribe: true,
+                faction: 'tribe',
+                villagerRole: 'Tribe Ambush',
+                villagerLine: 'You cannot hide from the Tribe!',
+              });
+            });
+          }
+          sfx.playHit();
+          showAchievement(
+            'Unbreakable Bond',
+            'Lyra took a blow meant for you! Defeat the Tribe ambushers!'
+          );
+        }}
       />
 
       {/* Discovery Log Modal */}

@@ -69,6 +69,7 @@ function normalizeSave(parsed: Partial<SaveState>, fallbackId = 'world-1'): Save
       ? parsed.collectedKeys
       : [],
     hunterDefeated: Boolean(parsed.hunterDefeated),
+    tribeAmbushTriggered: Boolean(parsed.tribeAmbushTriggered),
     discoveries: parsed.discoveries,
     lastPlayedAt:
       typeof parsed.lastPlayedAt === 'number' ? parsed.lastPlayedAt : Date.now(),

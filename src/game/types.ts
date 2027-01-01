@@ -195,6 +195,7 @@ export interface SaveState {
   reserveCompanions: TamedCompanionSave[];
   collectedKeys: KeyId[];
   hunterDefeated: boolean;
+  tribeAmbushTriggered?: boolean;
   discoveries: Record<string, DiscoveryEntry>;
   lastPlayedAt: number;
 }
