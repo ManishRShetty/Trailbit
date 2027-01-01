@@ -2512,13 +2512,15 @@ export function GameView() {
                       className="[image-rendering:pixelated]"
                     />
                     {selected && unlocked && (
-                      <Image
-                        src="/ui/frame_slot_active.png"
-                        alt="Active"
-                        fill
-                        unoptimized
-                        className="pointer-events-none scale-105 object-contain [image-rendering:pixelated]"
-                      />
+                      <div className="pointer-events-none absolute top-[6%] right-[4%] bottom-[10%] left-[12%]">
+                        <Image
+                          src="/ui/frame_slot_active.png"
+                          alt="Active"
+                          fill
+                          unoptimized
+                          className="object-fill [image-rendering:pixelated]"
+                        />
+                      </div>
                     )}
                     <span className="pointer-events-none absolute top-[17%] left-[16%] flex h-[22%] w-[22%] items-center justify-center font-mono text-[10px] font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                       {slot.keyNum}
