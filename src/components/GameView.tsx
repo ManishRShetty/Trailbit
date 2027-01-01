@@ -189,6 +189,7 @@ export function GameView() {
   const [woodCount, setWoodCount] = useState(0);
   const [stoneCount, setStoneCount] = useState(0);
   const [tamedCount, setTamedCount] = useState(0);
+  const [hasEagle, setHasEagle] = useState(false);
   const [collectedKeys, setCollectedKeys] = useState<KeyId[]>([]);
   const [hunterDefeated, setHunterDefeated] = useState(false);
   const [coords, setCoords] = useState({ x: 0, y: 0 });
@@ -395,6 +396,10 @@ export function GameView() {
       setWoodCount(woodRef.current);
       setStoneCount(stoneRef.current);
       setTamedCount(tamedCompanionsRef.current.length);
+      setHasEagle(
+        tamedCompanionsRef.current.some((c) => c.kind === 'eagle') ||
+          reserveCompanionsRef.current.some((c) => c.kind === 'eagle')
+      );
       setCollectedKeys(nextKeys);
       setHunterDefeated(nextHunterDefeated);
       setCoords({ x: Math.floor(spawn.x), y: Math.floor(spawn.y) });
@@ -573,6 +578,62 @@ export function GameView() {
         `Respawn point set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)})!`
       );
     }
+  }, [showToast]);
+
+  const handleEagleFastTravel = useCallback(() => {
+    const gen = worldRef.current;
+    if (!gen) return;
+    const eagleReady =
+      tamedCompanionsRef.current.some((c) => c.kind === 'eagle') ||
+      reserveCompanionsRef.current.some((c) => c.kind === 'eagle');
+    if (!eagleReady) {
+      showToast('🦅 Tame an Eagle (feed Meat with E) to unlock Fast Travel!');
+      return;
+    }
+    const dest = respawnPointRef.current ?? gen.findSafeSpawn();
+    playerRef.current.x = dest.x;
+    playerRef.current.y = dest.y;
+    tamedCompanionsRef.current.forEach((comp, idx) => {
+      comp.x = dest.x + (idx % 2 === 0 ? 1.2 : -1.2);
+      comp.y = dest.y + 0.8 + Math.floor(idx / 2) * 0.6;
+    });
+    setCoords({ x: Math.floor(dest.x), y: Math.floor(dest.y) });
+    sfx.playDash();
+    showToast(
+      `🦅 Your Eagle carried you safely back to ${
+        respawnPointRef.current ? 'your Rescue Base' : 'camp'
+      } (${Math.floor(dest.x)}, ${Math.floor(dest.y)})!`
+    );
+  }, [showToast]);
+
+  const handleLocateGuardian = useCallback(() => {
+    const gen = worldRef.current;
+    if (!gen) return;
+    if (collectedKeysRef.current.length >= ALL_KEY_IDS.length) {
+      showToast(
+        hunterDefeatedRef.current
+          ? '🏆 All 6 Sanctuary Keys claimed & Apex Hunter defeated!'
+          : '🗝️ All 6 Keys claimed! Defeat the Apex Hunter!'
+      );
+      return;
+    }
+    const nearest = gen.findNearestUnclaimedBoss(
+      playerRef.current.x,
+      playerRef.current.y,
+      collectedKeysRef.current
+    );
+    if (!nearest) {
+      showToast('🧭 No unclaimed Biome Guardian nearby — explore further!');
+      return;
+    }
+    const dx = nearest.x - playerRef.current.x;
+    const dy = nearest.y - playerRef.current.y;
+    const ns = dy < -10 ? 'N' : dy > 10 ? 'S' : '';
+    const ew = dx > 10 ? 'E' : dx < -10 ? 'W' : '';
+    const dir = ns + ew || 'nearby';
+    showToast(
+      `🧭 Nearest Guardian: ${nearest.name} (~${Math.round(nearest.dist)}m ${dir})`
+    );
   }, [showToast]);
 
   const handleUseTool = useCallback(() => {
@@ -944,11 +1005,16 @@ export function GameView() {
             ch.entities = ch.entities.filter((e) => e.id !== ent.id);
           }
 
+          if (ent.kind === 'eagle') {
+            setHasEagle(true);
+          }
           if (tamedCompanionsRef.current.length < MAX_SQUAD) {
             tamedCompanionsRef.current.push(ent);
             setTamedCount(tamedCompanionsRef.current.length);
             showToast(
-              `${ent.name} joined your Squad (${tamedCompanionsRef.current.length}/${MAX_SQUAD})! It will follow and protect you!`
+              ent.kind === 'eagle'
+                ? `🦅 ${ent.name} joined your Squad! Press G anytime to Fast Travel back to Base!`
+                : `${ent.name} joined your Squad (${tamedCompanionsRef.current.length}/${MAX_SQUAD})! It will follow and protect you!`
             );
           } else {
             reserveCompanionsRef.current.push({
@@ -1051,6 +1117,12 @@ export function GameView() {
       } else if (key === 'b') {
         e.preventDefault();
         handleUseBed();
+      } else if (key === 'g') {
+        e.preventDefault();
+        handleEagleFastTravel();
+      } else if (key === 'k') {
+        e.preventDefault();
+        handleLocateGuardian();
       } else if (
         key === 'z' &&
         (modeRef.current === 'explorer' || modeRef.current === 'survival')
@@ -1074,7 +1146,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [devOpen, handleDash, handleEatMeat, handleInteract, handleUseBed, handleUseTool, logOpen, selectTool]);
+  }, [devOpen, handleDash, handleEagleFastTravel, handleEatMeat, handleInteract, handleLocateGuardian, handleUseBed, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically while playing
   useEffect(() => {
@@ -2375,10 +2447,12 @@ export function GameView() {
               </span>
             </div>
 
-            {/* Keys */}
-            <div
-              title="Biome Keys"
-              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg"
+            {/* Keys (clickable Guardian Compass) */}
+            <button
+              type="button"
+              onClick={handleLocateGuardian}
+              title="Biome Keys — Click or press K to locate nearest Guardian"
+              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg hover:bg-[#7d4928]"
             >
               <Image
                 src="/ui/icon_key.png"
@@ -2392,7 +2466,7 @@ export function GameView() {
                 {collectedKeys.length}/{ALL_KEY_IDS.length}
                 {hunterDefeated ? '★' : ''}
               </span>
-            </div>
+            </button>
             {/* Wood & Stone + Base Builder */}
             <div className="flex items-center gap-2 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg">
               <span title="Wood">🪵 {woodCount}</span>
@@ -2406,6 +2480,16 @@ export function GameView() {
             >
               🏕️ Base (Z)
             </button>
+            {hasEagle && (
+              <button
+                type="button"
+                onClick={handleEagleFastTravel}
+                title="Soar back to your Rescue Base with your tamed Eagle (G)"
+                className="rounded-lg border-2 border-sky-400/50 bg-sky-500 px-2.5 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-sky-400"
+              >
+                🦅 Fly Base (G)
+              </button>
+            )}
           </div>
         )}
 
