@@ -1433,7 +1433,7 @@ export function GameView() {
         }
 
         // Pre-load & simulate 1 extra chunk ring around the viewport so animals
-        // are already roaming before they enter your screen
+        // chasing or wandering across chunk borders stay visible and active
         for (let cy = minCy - 1; cy <= maxCy + 1; cy++) {
           for (let cx = minCx - 1; cx <= maxCx + 1; cx++) {
             const chunk = gen.getChunk(cx, cy);
@@ -1441,9 +1441,18 @@ export function GameView() {
               cx >= minCx && cx <= maxCx && cy >= minCy && cy <= maxCy;
             if (inView) {
               visibleChunks.push(chunk);
-              visibleEntities.push(...chunk.entities);
             }
-            simEntities.push(...chunk.entities);
+            for (const ent of chunk.entities) {
+              simEntities.push(ent);
+              if (
+                ent.x >= minTileX - 3 &&
+                ent.x <= maxTileX + 3 &&
+                ent.y >= minTileY - 3 &&
+                ent.y <= maxTileY + 3
+              ) {
+                visibleEntities.push(ent);
+              }
+            }
           }
         }
 

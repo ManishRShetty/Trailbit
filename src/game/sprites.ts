@@ -2376,10 +2376,10 @@ export function drawEntitySprite(
 
     if (ent.state === 'rest') {
       row = 4;
-      col = 4;
+      col = dirRow;
     } else if (ent.state === 'ambush') {
       row = 4;
-      col = attackImg ? Math.floor(timeSec * 6) % 5 : dirRow;
+      col = attackImg ? Math.floor(timeSec * 6) % 4 : dirRow;
     } else if (ent.state === 'chase' || ent.state === 'attack_player') {
       row = dirRow;
       col = Math.floor(timeSec * 12) % 6;
@@ -2452,7 +2452,17 @@ export function drawEntitySprite(
     sheetCfg.layout === 'grid_6x5' || sheetCfg.layout === 'grid_8x5'
       ? getSmartGrid(img, sheetCfg.cols, sheetCfg.rows)
       : null;
-  const cell = smartGrid?.cells[row]?.[col];
+  let cell = smartGrid?.cells[row]?.[col];
+  if (smartGrid && (!cell || cell.sw < 10 || cell.sh < 10)) {
+    const fallbackDir =
+      ent.facing === 'down' ? 0 : ent.facing === 'left' ? 1 : ent.facing === 'right' ? 2 : 3;
+    const candidates = [
+      smartGrid.cells[row]?.[0],
+      smartGrid.cells[4]?.[fallbackDir],
+      smartGrid.cells[0]?.[0],
+    ];
+    cell = candidates.find((c) => c && c.sw >= 10 && c.sh >= 10) ?? cell;
+  }
 
   if (shadowOnly) {
     const sil = getSilhouetteImage(img);
