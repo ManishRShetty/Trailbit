@@ -180,6 +180,13 @@ export function GameView() {
   const meatRef = useRef(0);
   const woodRef = useRef(0);
   const stoneRef = useRef(0);
+  const placingBuildRef = useRef<{
+    item: ZooBuildItemId;
+    woodCost: number;
+    stoneCost: number;
+  } | null>(null);
+  const mouseScreenRef = useRef<{ x: number; y: number } | null>(null);
+  const cameraRef = useRef({ camX: 0, camY: 0, tilePx: DEFAULT_TILE_PX });
   const tamedCompanionsRef = useRef<WorldEntity[]>([]);
   const reserveCompanionsRef = useRef<TamedCompanionSave[]>([]);
   const collectedKeysRef = useRef<KeyId[]>([]);
@@ -246,6 +253,11 @@ export function GameView() {
   const [zooOpen, setZooOpen] = useState(false);
   const [prologueOpen, setPrologueOpen] = useState(false);
   const [ambushModalOpen, setAmbushModalOpen] = useState(false);
+  const [placingBuild, setPlacingBuild] = useState<{
+    item: ZooBuildItemId;
+    woodCost: number;
+    stoneCost: number;
+  } | null>(null);
   const [hardcoreGameOver, setHardcoreGameOver] = useState(false);
   const [hardcoreKiller, setHardcoreKiller] = useState('');
   const [mpStatus, setMpStatus] = useState<ConnectionStatus>('disconnected');
@@ -682,6 +694,93 @@ export function GameView() {
       `🧭 Nearest Guardian: ${nearest.name} (~${Math.round(nearest.dist)}m ${dir})`
     );
   }, [showToast]);
+
+  const getBuildTarget = useCallback(
+    (item: ZooBuildItemId) => {
+      const gen = worldRef.current;
+      if (!gen) return null;
+      const { camX, camY, tilePx } = cameraRef.current;
+      let tx: number;
+      let ty: number;
+      if (mouseScreenRef.current) {
+        tx = Math.floor((mouseScreenRef.current.x + camX) / tilePx);
+        ty = Math.floor((mouseScreenRef.current.y + camY) / tilePx);
+      } else {
+        const px = playerRef.current.x;
+        const py = playerRef.current.y;
+        const f = playerRef.current.facing;
+        tx = Math.floor(px + (f === 'left' ? -1 : f === 'right' ? 1 : 0));
+        ty = Math.floor(py + (f === 'up' ? -1 : f === 'down' ? 1 : 0));
+      }
+      const tile = gen.getTile(tx, ty);
+      const inRange =
+        Math.hypot(tx + 0.5 - playerRef.current.x, ty + 0.5 - playerRef.current.y) <=
+        3.8;
+      const isSolidItem = item === 'berry_bush' || item === 'cozy_cabin';
+      const onPlayer =
+        tx === Math.floor(playerRef.current.x) &&
+        ty === Math.floor(playerRef.current.y);
+      const valid = inRange && tile.biome !== 'ocean' && !(isSolidItem && onPlayer);
+      return { tx, ty, tile, valid, inRange };
+    },
+    []
+  );
+
+  const handlePlaceBuild = useCallback(() => {
+    const active = placingBuildRef.current;
+    if (!active) return;
+    const target = getBuildTarget(active.item);
+    if (!target) return;
+    if (!target.inRange) {
+      showToast('Move closer to place there!');
+      return;
+    }
+    if (!target.valid) {
+      showToast('Cannot place on water or directly on yourself!');
+      return;
+    }
+    if (modeRef.current === 'survival') {
+      if (
+        woodRef.current < active.woodCost ||
+        stoneRef.current < active.stoneCost
+      ) {
+        showToast('Not enough Wood or Stone!');
+        placingBuildRef.current = null;
+        setPlacingBuild(null);
+        return;
+      }
+      woodRef.current -= active.woodCost;
+      stoneRef.current -= active.stoneCost;
+      setWoodCount(woodRef.current);
+      setStoneCount(stoneRef.current);
+    }
+
+    const { tx, ty, tile } = target;
+    if (active.item === 'stone_path') {
+      tile.tile = 'stone_path';
+      tile.prop = null;
+      tile.solid = false;
+    } else if (active.item === 'flower_patch' || active.item === 'berry_bush') {
+      tile.prop = active.item;
+      tile.solid = active.item === 'berry_bush';
+    } else {
+      tile.structure = active.item;
+      tile.prop = null;
+      tile.solid = active.item === 'cozy_cabin';
+    }
+    sfx.playTame();
+
+    if (
+      modeRef.current === 'survival' &&
+      (woodRef.current < active.woodCost || stoneRef.current < active.stoneCost)
+    ) {
+      placingBuildRef.current = null;
+      setPlacingBuild(null);
+      showToast(`Built ${active.item.replace('_', ' ')} at (${tx}, ${ty})!`);
+    } else {
+      showToast(`Placed ${active.item.replace('_', ' ')} at (${tx}, ${ty})!`);
+    }
+  }, [getBuildTarget, showToast]);
 
   const handleUseTool = useCallback(() => {
     const gen = worldRef.current;
@@ -1139,7 +1238,10 @@ export function GameView() {
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (devOpen) {
+        if (placingBuildRef.current) {
+          placingBuildRef.current = null;
+          setPlacingBuild(null);
+        } else if (devOpen) {
           setDevOpen(false);
         } else if (zooOpen) {
           setZooOpen(false);
@@ -1159,7 +1261,10 @@ export function GameView() {
       const key = e.key.toLowerCase();
       keysRef.current[key] = true;
       if (e.repeat) return;
-      if (key === 'e') {
+      if (placingBuildRef.current && (key === 'e' || key === 'f')) {
+        e.preventDefault();
+        handlePlaceBuild();
+      } else if (key === 'e') {
         e.preventDefault();
         handleInteract();
       } else if (key === ' ') {
@@ -1203,7 +1308,7 @@ export function GameView() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [devOpen, handleDash, handleEagleFastTravel, handleEatMeat, handleInteract, handleLocateGuardian, handleUseBed, handleUseTool, logOpen, selectTool]);
+  }, [devOpen, handleDash, handleEagleFastTravel, handleEatMeat, handleInteract, handleLocateGuardian, handlePlaceBuild, handleUseBed, handleUseTool, logOpen, selectTool]);
 
   // Auto-save periodically while playing
   useEffect(() => {
@@ -1641,6 +1746,9 @@ export function GameView() {
             }
           }
 
+          // Update camera ref for accurate mouse-to-tile placement
+          cameraRef.current = { camX, camY, tilePx };
+
           // Draw custom Bed respawn marker if set
           if (respawnPointRef.current) {
             const bx = Math.floor((respawnPointRef.current.x - 0.5) * tilePx - camX);
@@ -1659,6 +1767,34 @@ export function GameView() {
             ctx.textBaseline = 'middle';
             ctx.fillText('🛏️', bx + tilePx / 2, by + tilePx / 2);
             ctx.restore();
+          }
+
+          // Grounded Ghost-Tile Placement Preview
+          if (placingBuildRef.current) {
+            const target = getBuildTarget(placingBuildRef.current.item);
+            if (target) {
+              const gx = Math.floor(target.tx * tilePx - camX);
+              const gy = Math.floor(target.ty * tilePx - camY);
+              ctx.save();
+              ctx.globalAlpha = target.valid ? 0.65 : 0.4;
+              drawSprite(
+                ctx,
+                placingBuildRef.current.item,
+                gx,
+                gy,
+                tilePx,
+                false
+              );
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = target.valid
+                ? 'rgba(34, 197, 94, 0.25)'
+                : 'rgba(239, 68, 68, 0.28)';
+              ctx.fillRect(gx, gy, tilePx, tilePx);
+              ctx.strokeStyle = target.valid ? '#4ade80' : '#f87171';
+              ctx.lineWidth = 2.5;
+              ctx.strokeRect(gx + 1.5, gy + 1.5, tilePx - 3, tilePx - 3);
+              ctx.restore();
+            }
           }
 
           // Collect alive animals for Y-sorting
@@ -2361,7 +2497,53 @@ export function GameView() {
         <NoParkSplash onComplete={() => setShowSplash(false)} />
       )}
       {/* Fullscreen Pixel Canvas */}
-      <canvas ref={canvasRef} className="block h-full w-full" />
+      <canvas
+        ref={canvasRef}
+        onMouseMove={(e) => {
+          mouseScreenRef.current = { x: e.clientX, y: e.clientY };
+        }}
+        onMouseLeave={() => {
+          mouseScreenRef.current = null;
+        }}
+        onClick={() => {
+          if (placingBuildRef.current) {
+            handlePlaceBuild();
+          }
+        }}
+        onContextMenu={(e) => {
+          if (placingBuildRef.current) {
+            e.preventDefault();
+            placingBuildRef.current = null;
+            setPlacingBuild(null);
+          }
+        }}
+        className={`block h-full w-full ${placingBuild ? 'cursor-crosshair' : ''}`}
+      />
+
+      {/* Active Grounded Placement Banner */}
+      {placingBuild && !inLauncher && (
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-20 flex justify-center px-4">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-xl border-2 border-emerald-400/50 bg-[#2a170b]/95 px-4 py-2 text-xs font-bold text-amber-100 shadow-2xl">
+            <span>
+              🧱 Placing{' '}
+              <strong className="capitalize text-emerald-300">
+                {placingBuild.item.replace('_', ' ')}
+              </strong>{' '}
+              — Click tile or press E/F to build
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                placingBuildRef.current = null;
+                setPlacingBuild(null);
+              }}
+              className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-rose-600"
+            >
+              Cancel (Esc)
+            </button>
+          </div>
+        </div>
+      )}
 
       {inLauncher && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -3162,32 +3344,15 @@ export function GameView() {
           );
         }}
         onBuildAtPlayer={(item: ZooBuildItemId, woodCost: number, stoneCost: number) => {
-          if (mode === 'survival') {
-            if (woodRef.current < woodCost || stoneRef.current < stoneCost) return;
-            woodRef.current -= woodCost;
-            stoneRef.current -= stoneCost;
-            setWoodCount(woodRef.current);
-            setStoneCount(stoneRef.current);
+          if (mode === 'survival' && (woodRef.current < woodCost || stoneRef.current < stoneCost)) {
+            showToast('Not enough Wood or Stone!');
+            return;
           }
-          const gen = worldRef.current;
-          if (!gen) return;
-          const tx = Math.floor(playerRef.current.x);
-          const ty = Math.floor(playerRef.current.y);
-          const tile = gen.getTile(tx, ty);
-          if (item === 'stone_path') {
-            tile.tile = 'stone_path';
-            tile.prop = null;
-            tile.solid = false;
-          } else if (item === 'flower_patch' || item === 'berry_bush') {
-            tile.prop = item;
-            tile.solid = item === 'berry_bush';
-          } else {
-            tile.structure = item;
-            tile.prop = null;
-            tile.solid = item === 'cozy_cabin';
-          }
-          sfx.playTame();
-          showToast(`Built ${item.replace('_', ' ')} at (${tx}, ${ty})!`);
+          const next = { item, woodCost, stoneCost };
+          placingBuildRef.current = next;
+          setPlacingBuild(next);
+          setZooOpen(false);
+          showToast(`Aim at a nearby tile and click (or press E/F) to place ${item.replace('_', ' ')}!`);
         }}
       />
 

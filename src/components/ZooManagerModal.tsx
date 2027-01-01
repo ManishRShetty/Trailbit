@@ -93,8 +93,8 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
               </h2>
               <p className="text-[11px] text-slate-400">
                 {isSurvival
-                  ? 'Craft campfires, paths, and your Rescue Cabin using gathered Wood & Stone.'
-                  : 'Build paths, campfires, cabins, and nature freely anywhere you stand!'}
+                  ? 'Select an item to aim & place it on any nearby tile using Wood & Stone.'
+                  : 'Select an item to aim & place it freely on any nearby tile!'}
               </p>
             </div>
           </div>
