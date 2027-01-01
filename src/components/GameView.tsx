@@ -1,5 +1,14 @@
 'use client';
 
+import {
+  BookOpen,
+  Compass,
+  DiceFive,
+  Play,
+  SignOut,
+  Sword,
+  Wrench,
+} from '@phosphor-icons/react';
 import Image from 'next/image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -2712,9 +2721,10 @@ export function GameView() {
               <button
                 type="button"
                 onClick={handleBackToLauncher}
-                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                className="ui-btn ui-btn-red inline-flex w-full items-center justify-center gap-1.5 text-xs text-red-50"
               >
-                Save &amp; Back to Launcher
+                <SignOut size={14} weight="duotone" />
+                <span>Save &amp; Back to Launcher</span>
               </button>
             </div>
           </div>
@@ -2778,79 +2788,128 @@ export function GameView() {
         canInteract={Boolean(nearbyPrompt)}
       />
 
-      {/* Pause Menu Modal */}
+      {/* Pause Menu Modal (9-Slice Wooden Board) */}
       {menuOpen && !logOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           onClick={() => setMenuOpen(false)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl border border-white/15 bg-slate-900 p-5 text-slate-100 shadow-2xl"
+            className="launcher-board flex max-h-[90dvh] w-full max-w-md flex-col p-2 text-amber-50"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
-              <h2 className="text-base font-bold tracking-tight">Game Menu</h2>
-              <span className="font-mono text-[11px] text-slate-400">
+            <div className="mb-3 flex items-center justify-between border-b border-black/30 pb-2.5">
+              <h2 className="text-base font-black tracking-tight text-amber-100">
+                Game Menu
+              </h2>
+              <span className="rounded-md border border-[#26140A] bg-black/35 px-2 py-0.5 font-mono text-[11px] text-amber-200/85">
                 Seed: {seed}
               </span>
             </div>
 
-            <div className="flex flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto pr-1">
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
-                className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-500"
+                className="ui-btn ui-btn-green inline-flex w-full items-center justify-center gap-1.5 text-sm text-white"
               >
-                Resume Game
+                <Play size={14} weight="fill" />
+                <span>Resume Game</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleToggleMode}
-                className={`w-full rounded-xl border py-2 text-xs font-bold transition ${
+                className={`ui-btn inline-flex w-full items-center justify-center gap-1.5 text-xs ${
                   mode === 'survival'
-                    ? 'border-rose-400/40 bg-rose-950/85 text-rose-200 hover:bg-rose-900/85'
-                    : 'border-sky-400/30 bg-sky-950/85 text-sky-200 hover:bg-sky-900/85'
+                    ? 'ui-btn-red text-red-50'
+                    : 'ui-btn-green text-white'
                 }`}
               >
-                Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}
+                {mode === 'survival' ? (
+                  <Sword size={14} weight="duotone" />
+                ) : (
+                  <Compass size={14} weight="duotone" />
+                )}
+                <span>Mode: {mode === 'survival' ? 'Survival' : 'Explorer'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setLogOpen(true)}
-                className="w-full rounded-xl border border-emerald-400/30 bg-emerald-950/80 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-900/80"
+                className="ui-btn ui-btn-gold inline-flex w-full items-center justify-center gap-1.5 text-xs text-[#2B1706]"
               >
-                Discovery Log &amp; Progress ({discoveryCount}/{totalDiscoverables})
+                <BookOpen size={14} weight="duotone" />
+                <span>
+                  Discovery Log &amp; Progress ({discoveryCount}/{totalDiscoverables})
+                </span>
               </button>
 
-              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-800/60 px-3 py-2 text-xs">
-                <span>Keys: {collectedKeys.length}/{ALL_KEY_IDS.length}</span>
-                <span>Squad: {tamedCount}/{MAX_SQUAD}</span>
-                <span>Meat: {meatCount}</span>
+              <div className="world-card flex items-center justify-between text-xs font-extrabold text-amber-100">
+                <span className="inline-flex items-center gap-1.5">
+                  <Image
+                    src="/ui/launcher/icon_key.png"
+                    alt="Keys"
+                    width={14}
+                    height={14}
+                    unoptimized
+                  />
+                  Keys: {collectedKeys.length}/{ALL_KEY_IDS.length}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Image
+                    src="/ui/launcher/icon_squad.png"
+                    alt="Squad"
+                    width={15}
+                    height={13}
+                    unoptimized
+                  />
+                  Squad: {tamedCount}/{MAX_SQUAD}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Image
+                    src="/ui/icon_meat.png"
+                    alt="Meat"
+                    width={14}
+                    height={14}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  Meat: {meatCount}
+                </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  const next = { ...settings, soundEnabled: !settings.soundEnabled };
-                  settingsRef.current = next;
-                  sfx.enabled = next.soundEnabled;
-                  setSettings(next);
-                  saveSettings(next);
-                }}
-                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-              >
-                Sound Effects: {settings.soundEnabled ? 'On' : 'Off'}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...settings, soundEnabled: !settings.soundEnabled };
+                    settingsRef.current = next;
+                    sfx.enabled = next.soundEnabled;
+                    setSettings(next);
+                    saveSettings(next);
+                  }}
+                  className={`ui-btn text-xs ${
+                    settings.soundEnabled
+                      ? 'ui-btn-green text-white'
+                      : 'ui-btn-red text-red-50'
+                  }`}
+                >
+                  SFX: {settings.soundEnabled ? 'On' : 'Off'}
+                </button>
 
-              <button
-                type="button"
-                onClick={handleToggleLabels}
-                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-              >
-                Placeholder Labels: {showLabels ? 'On' : 'Off'}
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleLabels}
+                  className={`ui-btn text-xs ${
+                    showLabels
+                      ? 'ui-btn-green text-white'
+                      : 'ui-btn-red text-red-50'
+                  }`}
+                >
+                  Labels: {showLabels ? 'On' : 'Off'}
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -2858,9 +2917,10 @@ export function GameView() {
                   setMenuOpen(false);
                   setDevOpen(true);
                 }}
-                className="w-full rounded-xl border border-indigo-400/30 bg-indigo-500/20 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/30"
+                className="ui-btn ui-btn-gold inline-flex w-full items-center justify-center gap-1.5 text-xs text-[#2B1706]"
               >
-                🛠️ Dev Animator (F9)
+                <Wrench size={14} weight="duotone" />
+                <span>Dev Animator (F9)</span>
               </button>
 
               <form
@@ -2879,11 +2939,11 @@ export function GameView() {
                   }
                   placeholder="Numeric seed..."
                   aria-label="Numeric world seed"
-                  className="flex-1 rounded-xl bg-slate-800 px-3 py-2 font-mono text-xs text-white placeholder-slate-400 outline-none focus:ring-1 focus:ring-indigo-400"
+                  className="flex-1 rounded-lg border-2 border-[#26140A] bg-[#1a0e06]/90 px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
                 />
                 <button
                   type="submit"
-                  className="rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+                  className="ui-btn ui-btn-gold text-xs text-[#2B1706]"
                 >
                   Load
                 </button>
@@ -2894,15 +2954,15 @@ export function GameView() {
                     setMenuOpen(false);
                   }}
                   title="Randomize Seed"
-                  className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  className="ui-btn ui-btn-gold flex items-center justify-center text-[#2B1706]"
                 >
-                  🎲
+                  <DiceFive size={16} weight="duotone" />
                 </button>
               </form>
 
               {/* Multiplayer, Profile & Squad Battles (Desktop/Mobile Apps Only) */}
               {!isNativeApp ? (
-                <div className="mt-1 rounded-xl border border-amber-400/20 bg-slate-800/50 p-3 text-center text-[11px] text-slate-300">
+                <div className="rounded-lg border-2 border-[#26140A] bg-black/30 p-3 text-center text-[11px] text-amber-200/75">
                   <span className="font-bold text-amber-300">Web Edition (Single-Player):</span>{' '}
                   Multiplayer &amp; Squad Battles are available in the Desktop (.exe) and Mobile (.apk) apps.
                 </div>
@@ -3041,9 +3101,10 @@ export function GameView() {
               <button
                 type="button"
                 onClick={handleBackToLauncher}
-                className="w-full rounded-xl border border-white/10 bg-slate-800 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                className="ui-btn ui-btn-red inline-flex w-full items-center justify-center gap-1.5 text-xs text-red-50"
               >
-                Save &amp; Back to Launcher
+                <SignOut size={14} weight="duotone" />
+                <span>Save &amp; Back to Launcher</span>
               </button>
             </div>
           </div>
