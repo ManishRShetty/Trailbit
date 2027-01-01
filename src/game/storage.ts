@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   cameraTilePx: 64,
   showLabels: true,
   soundEnabled: true,
-  defaultMode: 'explorer',
+  defaultMode: 'survival',
   wsUrlOverride: '',
 };
 
@@ -150,7 +150,7 @@ export function loadSettings(): GameSettings {
           ? parsed.soundEnabled
           : DEFAULT_SETTINGS.soundEnabled,
       defaultMode:
-        parsed.defaultMode === 'survival' ? 'survival' : 'explorer',
+        parsed.defaultMode === 'explorer' ? 'explorer' : 'survival',
       wsUrlOverride:
         typeof parsed.wsUrlOverride === 'string' ? parsed.wsUrlOverride : '',
     };

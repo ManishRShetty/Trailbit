@@ -176,7 +176,7 @@ export function GameView() {
   const [isNativeApp, setIsNativeApp] = useState(false);
   const [worlds, setWorlds] = useState<SaveState[]>([]);
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
-  const [mode, setMode] = useState<GameMode>('explorer');
+  const [mode, setMode] = useState<GameMode>('survival');
   const [activeTool, setActiveTool] = useState<ToolId>('knife');
   const [unlockedTools, setUnlockedTools] = useState<ToolId[]>(['knife']);
   const [hasBed, setHasBed] = useState(false);
