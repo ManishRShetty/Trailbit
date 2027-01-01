@@ -2449,170 +2449,236 @@ export function GameView() {
         </div>
       )}
 
-      {/* Bottom-Center Game HUD: Hearts, Meat, Squad, Zoo & Wooden Pixel Hotbar */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-4">
-        {mode === 'explorer' && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => setZooOpen(true)}
-              className="rounded-lg border-2 border-emerald-400/50 bg-emerald-600 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-emerald-500"
-            >
-              🧱 Creative Build (Z)
-            </button>
-          </div>
-        )}
-        {mode === 'survival' && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
-            {/* Heart / HP Bar */}
-            <div
-              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 shadow-lg"
-              title={`HP: ${playerHp}/100`}
-            >
-              <Image
-                src="/ui/icon_heart.png"
-                alt="HP"
-                width={18}
-                height={18}
-                unoptimized
-                className="[image-rendering:pixelated]"
-              />
-              <div className="h-3 w-24 overflow-hidden rounded-sm border border-[#3b200e] bg-[#2a1508]">
-                <div
-                  className="h-full bg-rose-500 transition-all"
-                  style={{ width: `${playerHp}%` }}
-                />
-              </div>
-              <span className="font-mono text-xs font-extrabold text-amber-100 drop-shadow">
-                {playerHp}
-              </span>
-            </div>
-
-            {/* Meat */}
-            <button
-              type="button"
-              onClick={handleEatMeat}
-              title="Eat Meat (+25 HP)"
-              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg hover:bg-[#824c29]"
-            >
-              <Image
-                src="/ui/icon_meat.png"
-                alt="Meat"
-                width={18}
-                height={18}
-                unoptimized
-                className="rounded-sm [image-rendering:pixelated]"
-              />
-              <span>{meatCount}</span>
-            </button>
-
-            {/* Squad */}
-            <div
-              title="Active Tamed Squad"
-              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg"
-            >
-              <Image
-                src="/ui/icon_squad.png"
-                alt="Squad"
-                width={18}
-                height={18}
-                unoptimized
-                className="rounded-sm [image-rendering:pixelated]"
-              />
-              <span>
-                {tamedCount}/{MAX_SQUAD}
-              </span>
-            </div>
-
-            {/* Keys (clickable Guardian Compass) */}
-            <button
-              type="button"
-              onClick={handleLocateGuardian}
-              title="Biome Keys — Click or press K to locate nearest Guardian"
-              className="flex items-center gap-1.5 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg hover:bg-[#7d4928]"
-            >
-              <Image
-                src="/ui/icon_key.png"
-                alt="Keys"
-                width={18}
-                height={18}
-                unoptimized
-                className="rounded-sm [image-rendering:pixelated]"
-              />
-              <span>
-                {collectedKeys.length}/{ALL_KEY_IDS.length}
-                {hunterDefeated ? '★' : ''}
-              </span>
-            </button>
-            {/* Wood & Stone + Base Builder */}
-            <div className="flex items-center gap-2 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg">
-              <span title="Wood">🪵 {woodCount}</span>
-              <span className="text-amber-300/60">|</span>
-              <span title="Stone">🪨 {stoneCount}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setZooOpen(true)}
-              className="rounded-lg border-2 border-emerald-400/50 bg-emerald-600 px-2.5 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-emerald-500"
-            >
-              🏕️ Base (Z)
-            </button>
-            {hasEagle && (
-              <button
-                type="button"
-                onClick={handleEagleFastTravel}
-                title="Soar back to your Rescue Base with your tamed Eagle (G)"
-                className="rounded-lg border-2 border-sky-400/50 bg-sky-500 px-2.5 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-sky-400"
-              >
-                🦅 Fly Base (G)
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 3-Slot Wooden Pixel Hotbar + Bed */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          {(
-            [
-              { id: 'knife', src: '/ui/slot_knife.png', keyNum: '1', title: 'Knife (1)' },
-              { id: 'axe', src: '/ui/slot_axe.png', keyNum: '2', title: 'Axe (2)' },
-              { id: 'pickaxe', src: '/ui/slot_pickaxe.png', keyNum: '3', title: 'Pickaxe (3)' },
-            ] as const
-          ).map((slot) => {
-            const unlocked = unlockedTools.includes(slot.id);
-            return (
-              <button
-                key={slot.id}
-                type="button"
-                title={unlocked ? slot.title : `${slot.title} — Locked`}
-                onClick={() => selectTool(slot.id)}
-                className={`relative transition-transform ${
-                  !unlocked
-                    ? 'opacity-40 grayscale cursor-not-allowed'
-                    : activeTool === slot.id
-                    ? 'scale-110 drop-shadow-[0_0_10px_rgba(168,85,247,0.85)]'
-                    : 'opacity-85 hover:opacity-100 hover:scale-105'
-                }`}
+      {/* Bottom-Center Unified Wooden Pixel HUD */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex items-end justify-center gap-2 px-3">
+        <div className="pointer-events-auto flex flex-wrap items-stretch overflow-hidden rounded-xl border-[3px] border-[#3b200e] bg-[#7c4824]/95 shadow-[0_12px_30px_rgba(0,0,0,0.75)] ring-1 ring-[#d19956]/40">
+          {/* Compartment 1: Heart HP Bar + 3 Tool Slots */}
+          <div className="flex flex-col justify-between gap-1.5 p-2">
+            {mode === 'survival' && (
+              <div
+                className="flex items-center gap-1.5"
+                title={`HP: ${playerHp}/100`}
               >
                 <Image
-                  src={slot.src}
-                  alt={slot.title}
-                  width={62}
-                  height={62}
+                  src="/ui/icon_heart.png"
+                  alt="HP"
+                  width={18}
+                  height={18}
                   unoptimized
-                  className="[image-rendering:pixelated]"
+                  className="shrink-0 [image-rendering:pixelated]"
                 />
-                <span className="pointer-events-none absolute top-[19%] left-[17%] flex h-[22%] w-[22%] items-center justify-center font-mono text-[10px] font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
-                  {slot.keyNum}
+                <div className="h-3.5 flex-1 overflow-hidden rounded-sm border-2 border-[#3b200e] bg-[#2a1508]">
+                  <div
+                    className="h-full bg-rose-500 transition-all"
+                    style={{ width: `${playerHp}%` }}
+                  />
+                </div>
+                <span className="min-w-[24px] text-right font-mono text-xs font-extrabold text-amber-50 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                  {playerHp}
                 </span>
-                {!unlocked && (
-                  <span className="absolute inset-0 flex items-center justify-center text-lg drop-shadow">
-                    🔒
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'knife', src: '/ui/slot_knife.png', keyNum: '1', title: 'Knife (1)' },
+                  { id: 'axe', src: '/ui/slot_axe.png', keyNum: '2', title: 'Axe (2)' },
+                  { id: 'pickaxe', src: '/ui/slot_pickaxe.png', keyNum: '3', title: 'Pickaxe (3)' },
+                ] as const
+              ).map((slot) => {
+                const unlocked = unlockedTools.includes(slot.id);
+                const selected = activeTool === slot.id;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    title={unlocked ? slot.title : `${slot.title} — Locked`}
+                    onClick={() => selectTool(slot.id)}
+                    className={`relative rounded-lg transition-transform focus:outline-none ${
+                      !unlocked
+                        ? 'opacity-55 grayscale cursor-not-allowed'
+                        : selected
+                        ? 'scale-105'
+                        : 'opacity-90 hover:opacity-100 hover:scale-105'
+                    }`}
+                  >
+                    <Image
+                      src={slot.src}
+                      alt={slot.title}
+                      width={52}
+                      height={52}
+                      unoptimized
+                      className="[image-rendering:pixelated]"
+                    />
+                    {selected && unlocked && (
+                      <Image
+                        src="/ui/frame_slot_active.png"
+                        alt="Active"
+                        fill
+                        unoptimized
+                        className="pointer-events-none scale-105 object-contain [image-rendering:pixelated]"
+                      />
+                    )}
+                    <span className="pointer-events-none absolute top-[17%] left-[16%] flex h-[22%] w-[22%] items-center justify-center font-mono text-[10px] font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                      {slot.keyNum}
+                    </span>
+                    {!unlocked && (
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <Image
+                          src="/ui/icon_lock.png"
+                          alt="Locked"
+                          width={22}
+                          height={24}
+                          unoptimized
+                          className="drop-shadow [image-rendering:pixelated]"
+                        />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Compartment 2: Survival Stats Grid (Meat, Squad, Keys, Wood, Stone) */}
+          {mode === 'survival' && (
+            <>
+              <div className="w-[3px] self-stretch bg-[#3b200e]" />
+              <div className="grid grid-cols-3 gap-1.5 p-2">
+                <button
+                  type="button"
+                  onClick={handleEatMeat}
+                  title="Eat Meat (+25 HP)"
+                  className="flex items-center gap-1.5 rounded-md border border-[#4a2810] bg-[#5c3317]/90 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-inner hover:bg-[#6e3e1d]"
+                >
+                  <Image
+                    src="/ui/icon_meat.png"
+                    alt="Meat"
+                    width={18}
+                    height={18}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  <span className="font-mono">{meatCount}</span>
+                </button>
+
+                <div
+                  title="Active Tamed Squad"
+                  className="flex items-center gap-1.5 rounded-md border border-[#4a2810] bg-[#5c3317]/90 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-inner"
+                >
+                  <Image
+                    src="/ui/icon_squad.png"
+                    alt="Squad"
+                    width={18}
+                    height={18}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  <span className="font-mono">
+                    {tamedCount}/{MAX_SQUAD}
                   </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLocateGuardian}
+                  title="Biome Keys — Click or press K to locate nearest Guardian"
+                  className="flex items-center gap-1.5 rounded-md border border-[#4a2810] bg-[#5c3317]/90 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-inner hover:bg-[#6e3e1d]"
+                >
+                  <Image
+                    src="/ui/icon_key.png"
+                    alt="Keys"
+                    width={18}
+                    height={18}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  <span className="font-mono">
+                    {collectedKeys.length}/{ALL_KEY_IDS.length}
+                    {hunterDefeated ? '★' : ''}
+                  </span>
+                </button>
+
+                <div
+                  title="Wood"
+                  className="flex items-center gap-1.5 rounded-md border border-[#4a2810] bg-[#5c3317]/90 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-inner"
+                >
+                  <Image
+                    src="/ui/icon_wood.png"
+                    alt="Wood"
+                    width={18}
+                    height={18}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  <span className="font-mono">{woodCount}</span>
+                </div>
+
+                <div
+                  title="Stone"
+                  className="flex items-center gap-1.5 rounded-md border border-[#4a2810] bg-[#5c3317]/90 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-inner"
+                >
+                  <Image
+                    src="/ui/icon_stone.png"
+                    alt="Stone"
+                    width={18}
+                    height={18}
+                    unoptimized
+                    className="[image-rendering:pixelated]"
+                  />
+                  <span className="font-mono">{stoneCount}</span>
+                </div>
+
+                {hasEagle ? (
+                  <button
+                    type="button"
+                    onClick={handleEagleFastTravel}
+                    title="Soar back to your Rescue Base with your tamed Eagle (G)"
+                    className="flex items-center justify-center gap-1 rounded-md border border-sky-400/50 bg-sky-600/90 px-2 py-1 text-[11px] font-extrabold text-white shadow hover:bg-sky-500"
+                  >
+                    <span>🦅</span>
+                    <span>[G]</span>
+                  </button>
+                ) : (
+                  <div className="rounded-md border border-[#4a2810]/40 bg-[#5c3317]/35" />
                 )}
-              </button>
-            );
-          })}
+              </div>
+            </>
+          )}
+
+          {/* Compartment 3: Mossy-Green Base / Build Button */}
+          <div className="w-[3px] self-stretch bg-[#3b200e]" />
+          <div className="flex items-center p-2">
+            <button
+              type="button"
+              onClick={() => setZooOpen(true)}
+              className="relative flex h-full min-w-[84px] flex-col items-center justify-center gap-0.5 px-3 py-1.5 text-amber-50 transition hover:brightness-110"
+            >
+              <Image
+                src="/ui/frame_base.png"
+                alt="Base Frame"
+                fill
+                unoptimized
+                className="pointer-events-none object-fill [image-rendering:pixelated]"
+              />
+              <Image
+                src="/ui/icon_tent.png"
+                alt="Base"
+                width={38}
+                height={28}
+                unoptimized
+                className="relative z-10 drop-shadow [image-rendering:pixelated]"
+              />
+              <span className="relative z-10 text-[11px] font-extrabold tracking-tight drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                {mode === 'survival' ? 'Base [Z]' : 'Build [Z]'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Bed Shortcut when crafted */}
+        <div className="pointer-events-auto flex items-center">
 
           {hasBed && (
             <button
