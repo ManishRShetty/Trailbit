@@ -96,7 +96,7 @@ const WAKEUP_DIALOGUE: DialogueLine[] = [
   },
 ];
 
-type Phase = 'cutscene' | 'blackout' | 'dialogue';
+type Phase = 'cutscene' | 'closing' | 'opening' | 'dialogue';
 
 export const PrologueModal: React.FC<PrologueModalProps> = ({
   open,
@@ -114,49 +114,56 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
     onComplete();
   };
 
-  // Dreamy chilling ambient sound during the memory cutscene
+  // Dreamy chilling ambient sound during the memory cutscene & eye-close
   useEffect(() => {
-    if (!open || phase !== 'cutscene') return;
+    if (!open || (phase !== 'cutscene' && phase !== 'closing')) return;
     const stopAmbience = sfx.startPrologueAmbience();
     return () => stopAmbience();
   }, [open, phase]);
 
-  // Autoplay cutscene slides with white-fade memory transitions
+  // Autoplay cutscene slides with slow white-fade memory transitions
   useEffect(() => {
     if (!open || phase !== 'cutscene') return;
     const currentSlide = CUTSCENE_SLIDES[slideIdx];
     const timer = window.setTimeout(() => {
-      sfx.playMemoryFlash();
       if (slideIdx < CUTSCENE_SLIDES.length - 1) {
         setSlideIdx((s) => s + 1);
         setWhiteFlashKey((k) => k + 1);
       } else {
-        setPhase('blackout');
+        setPhase('closing');
       }
     }, currentSlide.durationMs);
     return () => window.clearTimeout(timer);
   }, [open, phase, slideIdx]);
 
+  // Smoothly close eyes (1.8s), then smoothly open eyes onto the live world (1.8s)
   useEffect(() => {
-    if (!open || phase !== 'blackout') return;
-    const timer = window.setTimeout(() => {
-      setPhase('dialogue');
-    }, 1400);
-    return () => window.clearTimeout(timer);
+    if (!open) return;
+    if (phase === 'closing') {
+      const timer = window.setTimeout(() => setPhase('opening'), 1900);
+      return () => window.clearTimeout(timer);
+    }
+    if (phase === 'opening') {
+      const timer = window.setTimeout(() => setPhase('dialogue'), 1900);
+      return () => window.clearTimeout(timer);
+    }
   }, [open, phase]);
 
   const handleAdvance = () => {
     if (phase === 'cutscene') {
-      sfx.playMemoryFlash();
       if (slideIdx < CUTSCENE_SLIDES.length - 1) {
         setSlideIdx((s) => s + 1);
         setWhiteFlashKey((k) => k + 1);
       } else {
-        setPhase('blackout');
+        setPhase('closing');
       }
       return;
     }
-    if (phase === 'blackout') {
+    if (phase === 'closing') {
+      setPhase('opening');
+      return;
+    }
+    if (phase === 'opening') {
       setPhase('dialogue');
       return;
     }
@@ -184,21 +191,44 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
 
   if (!open) return null;
 
-  if (phase === 'blackout') {
+  if (phase === 'opening') {
     return (
       <div
         onClick={handleAdvance}
-        className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center bg-black text-center transition-opacity duration-700"
+        className="pointer-events-auto fixed inset-0 z-50 cursor-pointer overflow-hidden"
       >
-        <p className="animate-pulse text-sm font-semibold tracking-widest text-slate-400 uppercase">
-          Opening your eyes...
-        </p>
+        <style>{`
+          @keyframes eyelidOpenTop {
+            0% { transform: translateY(0%); }
+            30% { transform: translateY(-28%); }
+            55% { transform: translateY(-16%); }
+            100% { transform: translateY(-110%); }
+          }
+          @keyframes eyelidOpenBottom {
+            0% { transform: translateY(0%); }
+            30% { transform: translateY(28%); }
+            55% { transform: translateY(16%); }
+            100% { transform: translateY(110%); }
+          }
+          @keyframes wakeLightFade {
+            0% { opacity: 0.72; }
+            100% { opacity: 0; }
+          }
+        `}</style>
+
+        {/* Soft warm daylight/memory glow fading out as eyes open */}
+        <div className="pointer-events-none absolute inset-0 bg-amber-50 animate-[wakeLightFade_1.9s_ease-out_forwards]" />
+
+        {/* Top & Bottom Eyelid Curtains parting smoothly */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[55%] bg-gradient-to-b from-black via-black to-black/90 animate-[eyelidOpenTop_1.8s_ease-in-out_forwards]" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-gradient-to-t from-black via-black to-black/90 animate-[eyelidOpenBottom_1.8s_ease-in-out_forwards]" />
       </div>
     );
   }
 
-  if (phase === 'cutscene') {
+  if (phase === 'cutscene' || phase === 'closing') {
     const slide = CUTSCENE_SLIDES[slideIdx];
+    const isClosing = phase === 'closing';
     return (
       <div
         onClick={handleAdvance}
@@ -206,18 +236,52 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
       >
         <style>{`
           @keyframes prologuePanLeft {
-            0% { transform: scale(1.14) translateX(4%); }
-            100% { transform: scale(1.16) translateX(-4%); }
+            0% {
+              transform: scale(1.14) translateX(4%);
+              filter: blur(1.4px) brightness(1.06) contrast(0.92);
+            }
+            50% {
+              transform: scale(1.16) translateX(0%) rotate(-0.5deg);
+              filter: blur(2.2px) brightness(1.1) contrast(0.9);
+            }
+            100% {
+              transform: scale(1.15) translateX(-4%) rotate(0.4deg);
+              filter: blur(1.6px) brightness(1.06) contrast(0.92);
+            }
           }
           @keyframes prologueDizzy {
-            0% { transform: scale(1.12) translate(1.8%, 0.6%) rotate(-0.6deg); filter: blur(0px); }
-            35% { transform: scale(1.17) translate(-1.5%, -0.8%) rotate(0.7deg); filter: blur(0.6px); }
-            70% { transform: scale(1.15) translate(1.2%, -0.5%) rotate(-0.4deg); filter: blur(0.3px); }
-            100% { transform: scale(1.12) translate(1.8%, 0.6%) rotate(-0.6deg); filter: blur(0px); }
+            0% {
+              transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
+              filter: blur(1.8px) brightness(1.06) contrast(0.9);
+            }
+            35% {
+              transform: scale(1.2) translate(-1.8%, -1%) rotate(1.2deg);
+              filter: blur(3.2px) brightness(1.14) contrast(0.86);
+            }
+            70% {
+              transform: scale(1.16) translate(1.4%, -0.7%) rotate(-0.8deg);
+              filter: blur(2.4px) brightness(1.08) contrast(0.9);
+            }
+            100% {
+              transform: scale(1.14) translate(2%, 0.8%) rotate(-1.1deg);
+              filter: blur(1.8px) brightness(1.06) contrast(0.9);
+            }
           }
           @keyframes prologueWhiteFade {
-            0% { opacity: 0.92; }
+            0% { opacity: 0.95; }
             100% { opacity: 0; }
+          }
+          @keyframes eyelidCloseTop {
+            0% { transform: translateY(-105%); }
+            100% { transform: translateY(0%); }
+          }
+          @keyframes eyelidCloseBottom {
+            0% { transform: translateY(105%); }
+            100% { transform: translateY(0%); }
+          }
+          @keyframes slowBlackFade {
+            0% { opacity: 0; }
+            100% { opacity: 1; }
           }
         `}</style>
 
@@ -232,41 +296,54 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
           style={{ imageRendering: 'pixelated' }}
         />
 
-        {/* Dreamy Hazy Vignette */}
+        {/* Dreamy White Memory Vignette */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'radial-gradient(circle at center, transparent 42%, rgba(2,6,23,0.75) 100%)',
+              'radial-gradient(circle at center, rgba(255,255,255,0.06) 30%, rgba(241,245,249,0.52) 76%, rgba(255,255,255,0.88) 100%)',
           }}
         />
 
-        {/* White Dreamy Flash Transition Overlay */}
+        {/* Very Slow White Dreamy Fade Transition Overlay */}
         <div
           key={whiteFlashKey}
-          className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFade_1.2s_ease-out_forwards]"
+          className="pointer-events-none absolute inset-0 bg-white animate-[prologueWhiteFade_2.8s_ease-in-out_forwards]"
         />
 
+        {/* Smooth Closing Eyelids & Slow Fade to Black at the end of Memory */}
+        {isClosing && (
+          <>
+            <div className="pointer-events-none absolute inset-0 bg-black animate-[slowBlackFade_1.8s_ease-in-out_forwards]" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-[55%] bg-black animate-[eyelidCloseTop_1.5s_ease-in-out_forwards]" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[55%] bg-black animate-[eyelidCloseBottom_1.5s_ease-in-out_forwards]" />
+          </>
+        )}
+
         {/* Subtle Top-Right Skip */}
-        <div
-          className="fixed top-4 right-5 z-10"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={finishPrologue}
-            className="rounded-full border border-white/20 bg-slate-950/60 px-3.5 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-sm transition hover:bg-slate-900/90 hover:text-white"
+        {!isClosing && (
+          <div
+            className="fixed top-4 right-5 z-10"
+            onClick={(e) => e.stopPropagation()}
           >
-            Skip Intro
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={finishPrologue}
+              className="rounded-full border border-white/20 bg-slate-950/60 px-3.5 py-1.5 text-xs font-semibold text-slate-200 backdrop-blur-sm transition hover:bg-slate-900/90 hover:text-white"
+            >
+              Skip Intro
+            </button>
+          </div>
+        )}
 
         {/* Bottom Subtitle Only */}
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-6 pt-16 pb-8">
-          <p className="max-w-3xl text-center text-base leading-relaxed font-medium text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-lg">
-            {slide.caption}
-          </p>
-        </div>
+        {!isClosing && (
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/90 via-black/60 to-transparent px-6 pt-16 pb-8">
+            <p className="max-w-3xl text-center text-base leading-relaxed font-medium text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-lg">
+              {slide.caption}
+            </p>
+          </div>
+        )}
       </div>
     );
   }
