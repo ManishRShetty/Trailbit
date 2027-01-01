@@ -184,6 +184,8 @@ export interface SaveState {
   playerY: number;
   playerHp: number;
   meatCount: number;
+  woodCount?: number;
+  stoneCount?: number;
   unlockedTools: ToolId[];
   hasChoppedTree: boolean;
   hasHuntedSheep: boolean;

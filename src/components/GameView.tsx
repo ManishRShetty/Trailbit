@@ -141,6 +141,8 @@ export function GameView() {
   const dashCooldownRef = useRef(0);
   const achievementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meatRef = useRef(0);
+  const woodRef = useRef(0);
+  const stoneRef = useRef(0);
   const tamedCompanionsRef = useRef<WorldEntity[]>([]);
   const reserveCompanionsRef = useRef<TamedCompanionSave[]>([]);
   const collectedKeysRef = useRef<KeyId[]>([]);
@@ -184,6 +186,8 @@ export function GameView() {
   const [achievement, setAchievement] = useState<{ title: string; subtitle: string } | null>(null);
   const [playerHp, setPlayerHp] = useState(100);
   const [meatCount, setMeatCount] = useState(0);
+  const [woodCount, setWoodCount] = useState(0);
+  const [stoneCount, setStoneCount] = useState(0);
   const [tamedCount, setTamedCount] = useState(0);
   const [collectedKeys, setCollectedKeys] = useState<KeyId[]>([]);
   const [hunterDefeated, setHunterDefeated] = useState(false);
@@ -295,7 +299,9 @@ export function GameView() {
       savedHasBed?: boolean,
       savedRespawn?: { x: number; y: number } | null,
       worldId?: string,
-      worldName?: string
+      worldName?: string,
+      savedWood?: number,
+      savedStone?: number
     ) => {
       const numericSeed = sanitizeNumericSeed(nextSeed);
       const gen = new InfiniteWorldGenerator(numericSeed);
@@ -336,16 +342,20 @@ export function GameView() {
       };
       modeRef.current = nextMode;
       meatRef.current = nextMeat;
+      woodRef.current = savedWood ?? 0;
+      stoneRef.current = savedStone ?? 0;
       reserveCompanionsRef.current = savedReserve ?? [];
       collectedKeysRef.current = nextKeys;
       hunterDefeatedRef.current = nextHunterDefeated;
       activeHunterRef.current = null;
 
       tamedCompanionsRef.current = (savedTamed ?? []).slice(0, MAX_SQUAD).map((t) => {
-        const stats = getCritterStats(t.kind);
+        const isLyra = t.id === 'companion:lyra';
+        const stats = isLyra ? null : getCritterStats(t.kind);
+        const maxHp = stats ? stats.maxHp : 100;
         return {
           id: t.id,
-          kind: t.kind,
+          kind: isLyra ? 'player' : t.kind,
           name: t.name,
           x: t.x,
           y: t.y,
@@ -358,11 +368,19 @@ export function GameView() {
           stateTimer: 0,
           alive: true,
           respawnTimer: 0,
-          hp: stats.maxHp,
-          maxHp: stats.maxHp,
+          hp: maxHp,
+          maxHp,
           friendship: 100,
           tamed: true,
           attackCooldown: 0,
+          ...(isLyra
+            ? {
+                isCompanion: true,
+                villagerRole: 'Partner',
+                villagerLine:
+                  'Stay safe out there—we have 6 Keys to find before he does!',
+              }
+            : {}),
         };
       });
 
@@ -374,6 +392,8 @@ export function GameView() {
       setMode(nextMode);
       setPlayerHp(nextHp);
       setMeatCount(nextMeat);
+      setWoodCount(woodRef.current);
+      setStoneCount(stoneRef.current);
       setTamedCount(tamedCompanionsRef.current.length);
       setCollectedKeys(nextKeys);
       setHunterDefeated(nextHunterDefeated);
@@ -398,6 +418,8 @@ export function GameView() {
         playerY: spawn.y,
         playerHp: nextHp,
         meatCount: nextMeat,
+        woodCount: woodRef.current,
+        stoneCount: stoneRef.current,
         unlockedTools: unlockedToolsRef.current,
         hasChoppedTree: hasChoppedTreeRef.current,
         hasHuntedSheep: hasHuntedSheepRef.current,
@@ -775,23 +797,31 @@ export function GameView() {
     bestTile.solid = false;
 
     if (isTree) {
+      woodRef.current += 2;
+      setWoodCount(woodRef.current);
       hasChoppedTreeRef.current = true;
       if (!unlockedToolsRef.current.includes('axe')) {
         unlockedToolsRef.current = [...unlockedToolsRef.current, 'axe'];
         setUnlockedTools(unlockedToolsRef.current);
         showAchievement('Lumberjack!', 'You earned the Axe (Press 2)!');
       } else {
-        showToast(`Chopped ${clearedName}!`);
+        showToast(`Chopped ${clearedName} (+2 🪵 Wood)!`);
       }
       tryAwardBed();
     } else if (isRockProp) {
+      stoneRef.current += 2;
+      setStoneCount(stoneRef.current);
       if (!unlockedToolsRef.current.includes('pickaxe')) {
         unlockedToolsRef.current = [...unlockedToolsRef.current, 'pickaxe'];
         setUnlockedTools(unlockedToolsRef.current);
         showAchievement('Stone Breaker!', 'You earned the Pickaxe (Press 3)!');
       } else {
-        showToast(`Mined ${clearedName}!`);
+        showToast(`Mined ${clearedName} (+2 🪨 Stone)!`);
       }
+    } else if (isWoodProp) {
+      woodRef.current += 1;
+      setWoodCount(woodRef.current);
+      showToast(`Gathered ${clearedName} (+1 🪵 Wood)!`);
     } else {
       showToast(`Cleared ${clearedName}!`);
     }
@@ -822,10 +852,39 @@ export function GameView() {
           showToast(
             `${ent.name}: "Hold still—let me bandage those wounds." (+25 HP)`
           );
+          return;
+        }
+        const gen = worldRef.current;
+        if (!ent.tamed) {
+          ent.tamed = true;
+          ent.state = 'follow_player';
+          if (gen) {
+            const { cx, cy } = worldToChunk(Math.floor(ent.x), Math.floor(ent.y));
+            const ch = gen.getChunk(cx, cy);
+            ch.entities = ch.entities.filter((e) => e.id !== ent.id);
+          }
+          if (!tamedCompanionsRef.current.some((c) => c.id === ent.id)) {
+            tamedCompanionsRef.current.push(ent);
+          }
+          sfx.playTame();
+          showToast(`${ent.name}: "I'll follow you and watch your back!"`);
         } else {
-          showToast(
-            `${ent.name}: "${ent.villagerLine || 'Stay safe out there—we have 6 Keys to find before he does!'}"`
+          ent.tamed = false;
+          ent.state = 'idle';
+          const base = respawnPointRef.current ?? { x: ent.x, y: ent.y };
+          ent.homeX = base.x;
+          ent.homeY = base.y;
+          tamedCompanionsRef.current = tamedCompanionsRef.current.filter(
+            (c) => c.id !== ent.id
           );
+          if (gen) {
+            const { cx, cy } = worldToChunk(Math.floor(ent.x), Math.floor(ent.y));
+            const ch = gen.getChunk(cx, cy);
+            if (!ch.entities.some((e) => e.id === ent.id)) {
+              ch.entities.push(ent);
+            }
+          }
+          showToast(`${ent.name}: "I'll guard camp here while you explore!"`);
         }
         return;
       }
@@ -992,7 +1051,10 @@ export function GameView() {
       } else if (key === 'b') {
         e.preventDefault();
         handleUseBed();
-      } else if (key === 'z' && modeRef.current === 'explorer') {
+      } else if (
+        key === 'z' &&
+        (modeRef.current === 'explorer' || modeRef.current === 'survival')
+      ) {
         e.preventDefault();
         setZooOpen((prev) => !prev);
       } else if (key === '1') {
@@ -1027,6 +1089,8 @@ export function GameView() {
         playerY: playerRef.current.y,
         playerHp: playerRef.current.hp,
         meatCount: meatRef.current,
+        woodCount: woodRef.current,
+        stoneCount: stoneRef.current,
         unlockedTools: unlockedToolsRef.current,
         hasChoppedTree: hasChoppedTreeRef.current,
         hasHuntedSheep: hasHuntedSheepRef.current,
@@ -1857,7 +1921,9 @@ export function GameView() {
       w.hasBed,
       w.respawnPoint,
       w.id,
-      w.worldName
+      w.worldName,
+      w.woodCount,
+      w.stoneCount
     );
     if (isNativeAppPlatform()) {
       mpClientRef.current?.connect(
@@ -2019,6 +2085,8 @@ export function GameView() {
         playerY: playerRef.current.y,
         playerHp: playerRef.current.hp,
         meatCount: meatRef.current,
+        woodCount: woodRef.current,
+        stoneCount: stoneRef.current,
         unlockedTools: unlockedToolsRef.current,
         hasChoppedTree: hasChoppedTreeRef.current,
         hasHuntedSheep: hasHuntedSheepRef.current,
@@ -2325,6 +2393,19 @@ export function GameView() {
                 {hunterDefeated ? '★' : ''}
               </span>
             </div>
+            {/* Wood & Stone + Base Builder */}
+            <div className="flex items-center gap-2 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-2.5 py-1 text-xs font-extrabold text-amber-100 shadow-lg">
+              <span title="Wood">🪵 {woodCount}</span>
+              <span className="text-amber-300/60">|</span>
+              <span title="Stone">🪨 {stoneCount}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setZooOpen(true)}
+              className="rounded-lg border-2 border-emerald-400/50 bg-emerald-600 px-2.5 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-emerald-500"
+            >
+              🏕️ Base (Z)
+            </button>
           </div>
         )}
 
@@ -2762,11 +2843,33 @@ export function GameView() {
         />
       )}
 
-      {/* Explorer Creative Builder Modal */}
+      {/* Explorer Creative / Survival Rescue Base Builder Modal */}
       <ZooManagerModal
         open={zooOpen}
         onClose={() => setZooOpen(false)}
-        onBuildAtPlayer={(item: ZooBuildItemId) => {
+        survivalResources={
+          mode === 'survival' ? { wood: woodCount, stone: stoneCount } : undefined
+        }
+        onSetBase={() => {
+          const pos = {
+            x: Math.round(playerRef.current.x * 10) / 10,
+            y: Math.round(playerRef.current.y * 10) / 10,
+          };
+          respawnPointRef.current = pos;
+          setRespawnPoint(pos);
+          sfx.playTame();
+          showToast(
+            `🏕️ Rescue Base respawn set at (${Math.floor(pos.x)}, ${Math.floor(pos.y)})!`
+          );
+        }}
+        onBuildAtPlayer={(item: ZooBuildItemId, woodCost: number, stoneCost: number) => {
+          if (mode === 'survival') {
+            if (woodRef.current < woodCost || stoneRef.current < stoneCost) return;
+            woodRef.current -= woodCost;
+            stoneRef.current -= stoneCost;
+            setWoodCount(woodRef.current);
+            setStoneCount(stoneRef.current);
+          }
           const gen = worldRef.current;
           if (!gen) return;
           const tx = Math.floor(playerRef.current.x);

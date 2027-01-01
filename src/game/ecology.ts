@@ -43,7 +43,7 @@ function getEntityMeta(ent: WorldEntity) {
     return {
       speed: 1.4,
       chaseSpeed: 2.8,
-      canSwim: false,
+      canSwim: true,
       canFly: false,
       hunts: [] as CritterId[],
       ambushPredator: false,

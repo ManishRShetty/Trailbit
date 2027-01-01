@@ -45,6 +45,8 @@ function normalizeSave(parsed: Partial<SaveState>, fallbackId = 'world-1'): Save
     playerY: parsed.playerY,
     playerHp: typeof parsed.playerHp === 'number' ? parsed.playerHp : 100,
     meatCount: typeof parsed.meatCount === 'number' ? parsed.meatCount : 0,
+    woodCount: typeof parsed.woodCount === 'number' ? parsed.woodCount : 0,
+    stoneCount: typeof parsed.stoneCount === 'number' ? parsed.stoneCount : 0,
     unlockedTools: Array.isArray(parsed.unlockedTools)
       ? parsed.unlockedTools
       : ['knife'],
