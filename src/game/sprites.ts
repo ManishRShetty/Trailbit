@@ -1348,15 +1348,16 @@ export function drawPlayerShadow(
   moving: boolean,
   timeSec: number,
   shadow: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
-  moveSrc = '/sprites/player_move.png'
+  moveSrc = '/sprites/player_move.png',
+  scaleFactor = 1
 ): void {
   const img = getOrLoadImage(moveSrc);
   const sil = img ? getSilhouetteImage(img) : null;
   if (!sil || !img) {
-    drawForegroundShadow(ctx, px, py, tileSizePx, shadow, 0.82, 1);
+    drawForegroundShadow(ctx, px, py, tileSizePx, shadow, 0.82 * scaleFactor, 1);
     return;
   }
-  const drawSize = Math.round(tileSizePx * 1.12);
+  const drawSize = Math.round(tileSizePx * 1.12 * scaleFactor);
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
   const drawY = Math.round(py + tileSizePx - drawSize);
   const dirRow =
@@ -1899,7 +1900,8 @@ export function drawPlayerSprite(
   showLabels = true,
   moveSrc = '/sprites/player_move.png',
   attackSrc = '/sprites/player_attack.png',
-  swimSrc = '/sprites/player_swim.png'
+  swimSrc = '/sprites/player_swim.png',
+  scaleFactor = 1
 ): void {
   const baseImg = getOrLoadImage(moveSrc);
   const attackImg = anim.swinging ? getOrLoadImage(attackSrc) : null;
@@ -1913,7 +1915,7 @@ export function drawPlayerSprite(
     return;
   }
 
-  const drawSize = Math.round(tileSizePx * 1.12);
+  const drawSize = Math.round(tileSizePx * 1.12 * scaleFactor);
   const drawX = Math.round(px + (tileSizePx - drawSize) / 2);
   const bobY = anim.swimming
     ? Math.round(
@@ -2084,8 +2086,29 @@ const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = 
     layout: 'grid_6x5',
   },
   frost_alpha_wolf: {
-    src: '/sprites/wolf_move.png',
-    attackSrc: '/sprites/wolf_attack.png',
+    src: '/sprites/frost_alpha_wolf_move.png',
+    attackSrc: '/sprites/frost_alpha_wolf_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  abyssal_shark: {
+    src: '/sprites/abyssal_shark_move.png',
+    attackSrc: '/sprites/abyssal_shark_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  giant_crocodile: {
+    src: '/sprites/giant_crocodile_move.png',
+    attackSrc: '/sprites/giant_crocodile_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  dune_lion: {
+    src: '/sprites/dune_lion_move.png',
+    attackSrc: '/sprites/dune_lion_attack.png',
     cols: 6,
     rows: 5,
     layout: 'grid_6x5',
@@ -2232,6 +2255,7 @@ export function drawEntitySprite(
       ? '/sprites/tribe_attack.png'
       : '/sprites/villager_attack.png';
     const swimSrc = ent.isCompanion ? '/sprites/lyra_swim.png' : '';
+    const scaleFactor = ent.isCompanion ? 0.84 : 1;
     const isAttacking =
       ent.state === 'chase' || ent.state === 'attack_player';
     const isMoving = ent.state === 'wander' || isAttacking;
@@ -2245,7 +2269,8 @@ export function drawEntitySprite(
         isMoving,
         timeSec,
         shadowOnly,
-        moveSrc
+        moveSrc,
+        scaleFactor
       );
       return;
     }
@@ -2264,7 +2289,8 @@ export function drawEntitySprite(
       showLabels,
       moveSrc,
       attackSrc,
-      swimSrc
+      swimSrc,
+      scaleFactor
     );
     return;
   }
