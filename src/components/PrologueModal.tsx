@@ -451,7 +451,7 @@ export const PrologueModal: React.FC<PrologueModalProps> = ({
               className="h-14 w-14"
               style={{
                 backgroundImage: `url(${
-                  isLyra ? '/sprites/companion_move.png' : '/sprites/player_move.png'
+                  isLyra ? '/sprites/lyra_move.png' : '/sprites/player_move.png'
                 })`,
                 backgroundSize: '600% 500%',
                 backgroundPosition: '0% 0%',

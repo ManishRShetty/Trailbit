@@ -1904,7 +1904,7 @@ export function drawPlayerSprite(
   const baseImg = getOrLoadImage(moveSrc);
   const attackImg = anim.swinging ? getOrLoadImage(attackSrc) : null;
   const swimImg =
-    anim.swimming && !anim.swinging && moveSrc === '/sprites/player_move.png'
+    anim.swimming && !anim.swinging && swimSrc
       ? getOrLoadImage(swimSrc)
       : null;
   const img = attackImg ?? swimImg ?? baseImg;
@@ -2076,6 +2076,94 @@ const ANIMATED_ENTITY_SHEETS: Partial<Record<SpriteKey, AnimatedSheetConfig>> = 
     rows: 5,
     layout: 'grid_6x5',
   },
+  wolf: {
+    src: '/sprites/wolf_move.png',
+    attackSrc: '/sprites/wolf_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  frost_alpha_wolf: {
+    src: '/sprites/wolf_move.png',
+    attackSrc: '/sprites/wolf_attack.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  scorpion: {
+    src: '/sprites/scorpion.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  sheep: {
+    src: '/sprites/sheep.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  bunny: {
+    src: '/sprites/bunny.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  duck: {
+    src: '/sprites/duck.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  crab: {
+    src: '/sprites/crab.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  turtle: {
+    src: '/sprites/turtle.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  seagull: {
+    src: '/sprites/seagull.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+    hoverIdle: true,
+  },
+  camel: {
+    src: '/sprites/camel.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  desert_lizard: {
+    src: '/sprites/lizard.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  arctic_fox: {
+    src: '/sprites/artic_fox.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
+  snow_owl: {
+    src: '/sprites/owl.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+    hoverIdle: true,
+  },
+  penguin: {
+    src: '/sprites/penguin.png',
+    cols: 6,
+    rows: 5,
+    layout: 'grid_6x5',
+  },
 };
 
 const ENTITY_RENDER_SCALE: Partial<Record<SpriteKey, number>> = {
@@ -2134,15 +2222,16 @@ export function drawEntitySprite(
 ): void {
   if (ent.isVillager || ent.isTribe || ent.isCompanion) {
     const moveSrc = ent.isCompanion
-      ? '/sprites/companion_move.png'
+      ? '/sprites/lyra_move.png'
       : ent.isTribe
       ? '/sprites/tribe_move.png'
       : '/sprites/villager_move.png';
     const attackSrc = ent.isCompanion
-      ? '/sprites/companion_move.png'
+      ? '/sprites/lyra_attack.png'
       : ent.isTribe
       ? '/sprites/tribe_attack.png'
       : '/sprites/villager_attack.png';
+    const swimSrc = ent.isCompanion ? '/sprites/lyra_swim.png' : '';
     const isAttacking =
       ent.state === 'chase' || ent.state === 'attack_player';
     const isMoving = ent.state === 'wander' || isAttacking;
@@ -2174,7 +2263,8 @@ export function drawEntitySprite(
       },
       showLabels,
       moveSrc,
-      attackSrc
+      attackSrc,
+      swimSrc
     );
     return;
   }
