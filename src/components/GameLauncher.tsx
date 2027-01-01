@@ -114,7 +114,10 @@ export function GameLauncher({
 
   const handleManualUpdateCheck = async () => {
     setCheckingUpdate(true);
-    const res = await checkForUpdates();
+    const [res] = await Promise.all([
+      checkForUpdates(),
+      new Promise((r) => setTimeout(r, 650)),
+    ]);
     setUpdateInfo(res);
     setCheckingUpdate(false);
   };
@@ -185,16 +188,58 @@ export function GameLauncher({
             disabled={checkingUpdate}
             title="Check for Updates"
             aria-label="Check for Updates"
-            className="absolute top-1 right-1 flex h-11 w-11 items-center justify-center transition hover:scale-105 disabled:opacity-50"
+            className="absolute top-1 right-1 flex h-11 w-11 items-center justify-center transition hover:scale-105 disabled:opacity-80"
           >
             <Image
-              src="/ui/btn-refresh.svg"
+              src="/ui/btn-refresh-bg.svg"
               alt="Check Updates"
               width={44}
               height={44}
               unoptimized
-              className={`drop-shadow-lg ${checkingUpdate ? 'animate-spin' : ''}`}
+              className="pointer-events-none drop-shadow-lg"
             />
+            <svg
+              viewBox="0 0 64 64"
+              className={`pointer-events-none absolute inset-0 h-full w-full ${
+                checkingUpdate ? 'animate-spin' : ''
+              }`}
+            >
+              <defs>
+                <linearGradient id="refreshArrowGold" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#FFF0A8" />
+                  <stop offset="100%" stopColor="#D6922B" />
+                </linearGradient>
+              </defs>
+              <g
+                fill="none"
+                stroke="#1A0E07"
+                strokeWidth="5.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                transform="translate(0 1)"
+              >
+                <path d="M23 32 A9 9 0 0 1 38.4 25.6" />
+                <path d="M41 32 A9 9 0 0 1 25.6 38.4" />
+              </g>
+              <g
+                fill="#1A0E07"
+                stroke="#1A0E07"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                transform="translate(0 1)"
+              >
+                <polygon points="40.5,23.5 41.5,28.8 35.5,28.5" />
+                <polygon points="23.5,40.5 22.5,35.2 28.5,35.5" />
+              </g>
+              <g fill="none" stroke="url(#refreshArrowGold)" strokeWidth="3" strokeLinecap="round">
+                <path d="M23 32 A9 9 0 0 1 38.4 25.6" />
+                <path d="M41 32 A9 9 0 0 1 25.6 38.4" />
+              </g>
+              <g fill="url(#refreshArrowGold)">
+                <polygon points="40.5,23.5 41.5,28.8 35.5,28.5" />
+                <polygon points="23.5,40.5 22.5,35.2 28.5,35.5" />
+              </g>
+            </svg>
           </button>
         </div>
 
