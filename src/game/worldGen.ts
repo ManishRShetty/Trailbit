@@ -204,9 +204,13 @@ export class InfiniteWorldGenerator {
 
     const entities: WorldEntity[] = [];
 
-    // ~5.5% chance per dry chunk to generate a cozy Village with working Villagers
+    // ~5.5% chance per dry chunk (away from origin spawn) to generate a cozy Village with working Villagers
+    const distFromOriginChunks = Math.hypot(cx, cy);
     const centerTile = tiles[8 * CHUNK_SIZE + 8];
-    const isVillage = centerTile.biome !== 'ocean' && chunkRng() < 0.055;
+    const isVillage =
+      distFromOriginChunks >= 2.5 &&
+      centerTile.biome !== 'ocean' &&
+      chunkRng() < 0.055;
     if (isVillage) {
       // Clear a cozy village plaza with stone paths
       for (let vy = 4; vy <= 12; vy++) {
@@ -348,7 +352,6 @@ export class InfiniteWorldGenerator {
     }
 
     // ~4.5% chance per non-origin dry chunk to spawn a Territorial Tribe Camp
-    const distFromOriginChunks = Math.hypot(cx, cy);
     const isTribeCamp =
       !isVillage &&
       distFromOriginChunks >= 1.2 &&
@@ -639,20 +642,29 @@ export class InfiniteWorldGenerator {
     return chunk.tiles[ly * CHUNK_SIZE + lx];
   }
 
-  /** Find a safe dry walkable tile near (0, 0) for initial player spawn. */
+  /** Find a safe dry walkable tile near (0, 0) for initial player spawn, away from villages and tribe camps. */
   findSafeSpawn(): { x: number; y: number } {
+    let fallback: { x: number; y: number } | null = null;
     for (let radius = 0; radius < 48; radius++) {
       for (let dy = -radius; dy <= radius; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
           if (Math.abs(dx) !== radius && Math.abs(dy) !== radius) continue;
           const tile = this.getTile(dx, dy);
           if (!tile.solid && tile.biome !== 'ocean') {
-            return { x: dx + 0.5, y: dy + 0.5 };
+            if (!fallback) fallback = { x: dx + 0.5, y: dy + 0.5 };
+            const { cx, cy } = worldToChunk(dx, dy);
+            const chunk = this.getChunk(cx, cy);
+            const nearSettlement = chunk.entities.some(
+              (e) => e.isVillager || e.isTribe
+            );
+            if (!nearSettlement) {
+              return { x: dx + 0.5, y: dy + 0.5 };
+            }
           }
         }
       }
     }
-    return { x: 0.5, y: 0.5 };
+    return fallback ?? { x: 0.5, y: 0.5 };
   }
 
   /**

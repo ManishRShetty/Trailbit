@@ -19,6 +19,7 @@ interface ZooManagerModalProps {
   onBuildAtPlayer: (item: ZooBuildItemId, cost: number) => void;
   onFeedAll: () => void;
   onCallExhibit: (exhibitId: string) => void;
+  freeBuild?: boolean;
 }
 
 const BUILD_ITEMS: {
@@ -74,6 +75,7 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
   onBuildAtPlayer,
   onFeedAll,
   onCallExhibit,
+  freeBuild = false,
 }) => {
   if (!open) return null;
 
@@ -88,13 +90,21 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 bg-slate-950/60 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="text-xl">🦁</span>
+            <span className="text-xl">{freeBuild ? '🧱' : '🦁'}</span>
             <div>
               <h2 className="text-base font-extrabold text-amber-200">
-                Zoo Sanctuary Manager
+                {freeBuild ? 'Creative Builder' : 'Zoo Sanctuary Manager'}
               </h2>
               <p className="text-[11px] text-slate-400">
-                Press <kbd className="rounded bg-slate-800 px-1 text-slate-200">E</kbd> near wild animals to adopt them into your zoo!
+                {freeBuild ? (
+                  <>
+                    Build paths, campfires, cabins, and nature freely anywhere you stand!
+                  </>
+                ) : (
+                  <>
+                    Press <kbd className="rounded bg-slate-800 px-1 text-slate-200">E</kbd> near wild animals to adopt them into your zoo!
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -108,47 +118,51 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
         </div>
 
         <div className="flex flex-col gap-4 overflow-y-auto p-5">
-          {/* Stats Bar */}
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-xl border border-amber-400/20 bg-slate-950/60 p-3">
-              <div className="text-[11px] text-slate-400">Zoo Coins</div>
-              <div className="mt-0.5 text-lg font-extrabold text-amber-300">
-                💰 {coins}
+          {!freeBuild && (
+            <>
+              {/* Stats Bar */}
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded-xl border border-amber-400/20 bg-slate-950/60 p-3">
+                  <div className="text-[11px] text-slate-400">Zoo Coins</div>
+                  <div className="mt-0.5 text-lg font-extrabold text-amber-300">
+                    💰 {coins}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-400/20 bg-slate-950/60 p-3">
+                  <div className="text-[11px] text-slate-400">Happiness</div>
+                  <div className="mt-0.5 text-lg font-extrabold text-emerald-300">
+                    😊 {happiness}%
+                  </div>
+                </div>
+                <div className="rounded-xl border border-sky-400/20 bg-slate-950/60 p-3">
+                  <div className="text-[11px] text-slate-400">Visitor Income</div>
+                  <div className="mt-0.5 text-lg font-extrabold text-sky-300">
+                    +{incomePerTick} 💰/tick
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="rounded-xl border border-emerald-400/20 bg-slate-950/60 p-3">
-              <div className="text-[11px] text-slate-400">Happiness</div>
-              <div className="mt-0.5 text-lg font-extrabold text-emerald-300">
-                😊 {happiness}%
-              </div>
-            </div>
-            <div className="rounded-xl border border-sky-400/20 bg-slate-950/60 p-3">
-              <div className="text-[11px] text-slate-400">Visitor Income</div>
-              <div className="mt-0.5 text-lg font-extrabold text-sky-300">
-                +{incomePerTick} 💰/tick
-              </div>
-            </div>
-          </div>
 
-          {/* Care Action */}
-          <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-950/30 px-4 py-3">
-            <div>
-              <div className="text-xs font-bold text-emerald-200">
-                Feed &amp; Care for All Animals
+              {/* Care Action */}
+              <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-950/30 px-4 py-3">
+                <div>
+                  <div className="text-xs font-bold text-emerald-200">
+                    Feed &amp; Care for All Animals
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Boosts Zoo Happiness (+15%) and increases visitor ticket income
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={coins < 10}
+                  onClick={onFeedAll}
+                  className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Feed All (10 💰)
+                </button>
               </div>
-              <div className="text-[11px] text-slate-400">
-                Boosts Zoo Happiness (+15%) and increases visitor ticket income
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={coins < 10}
-              onClick={onFeedAll}
-              className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              Feed All (10 💰)
-            </button>
-          </div>
+            </>
+          )}
 
           {/* Build at Player Position */}
           <div>
@@ -160,8 +174,8 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
                 <button
                   key={item.id}
                   type="button"
-                  disabled={coins < item.cost}
-                  onClick={() => onBuildAtPlayer(item.id, item.cost)}
+                  disabled={!freeBuild && coins < item.cost}
+                  onClick={() => onBuildAtPlayer(item.id, freeBuild ? 0 : item.cost)}
                   className="flex items-center justify-between rounded-xl border border-white/10 bg-slate-800/70 px-3 py-2.5 text-left transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   <div className="flex items-center gap-2.5">
@@ -175,8 +189,14 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <span className="ml-2 shrink-0 rounded-lg bg-amber-500/20 px-2 py-1 font-mono text-[11px] font-bold text-amber-300">
-                    {item.cost} 💰
+                  <span
+                    className={`ml-2 shrink-0 rounded-lg px-2 py-1 font-mono text-[11px] font-bold ${
+                      freeBuild
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-amber-500/20 text-amber-300'
+                    }`}
+                  >
+                    {freeBuild ? 'Free' : `${item.cost} 💰`}
                   </span>
                 </button>
               ))}
@@ -184,6 +204,7 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
           </div>
 
           {/* Exhibits Roster */}
+          {!freeBuild && (
           <div>
             <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-indigo-300">
               Adopted Zoo Exhibits ({exhibits.length})
@@ -220,6 +241,7 @@ export const ZooManagerModal: React.FC<ZooManagerModalProps> = ({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>

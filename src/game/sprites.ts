@@ -1766,21 +1766,23 @@ export function drawAnimalOverlays(
     topY -= 7;
   }
 
-  // Villager / Tribe / Tribe Beast badge
-  if ((ent.isVillager || ent.isTribe || ent.faction === 'tribe') && ent.villagerRole) {
+  // Villager / Tribe / Companion badge
+  if ((ent.isVillager || ent.isTribe || ent.isCompanion || ent.faction === 'tribe') && ent.villagerRole) {
     ctx.save();
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    const text = ent.villagerRole;
+    const text = ent.isCompanion ? `♥ ${ent.name}` : ent.villagerRole;
     const tw = ctx.measureText(text).width + 8;
     ctx.fillRect(cx - tw / 2, topY - 11, tw, 11);
-    ctx.fillStyle = ent.isTribe
-      ? '#f87171'
-      : ent.faction === 'tribe'
-        ? '#fbbf24'
-        : '#86efac';
+    ctx.fillStyle = ent.isCompanion
+      ? '#f9a8d4'
+      : ent.isTribe
+        ? '#f87171'
+        : ent.faction === 'tribe'
+          ? '#fbbf24'
+          : '#86efac';
     ctx.fillText(text, cx, topY - 1);
     ctx.restore();
     return;
@@ -2130,11 +2132,15 @@ export function drawEntitySprite(
   shadowOnly?: { offsetX: number; offsetY: number; scaleX: number; alpha: number },
   inWater = false
 ): void {
-  if (ent.isVillager || ent.isTribe) {
-    const moveSrc = ent.isTribe
+  if (ent.isVillager || ent.isTribe || ent.isCompanion) {
+    const moveSrc = ent.isCompanion
+      ? '/sprites/companion_move.png'
+      : ent.isTribe
       ? '/sprites/tribe_move.png'
       : '/sprites/villager_move.png';
-    const attackSrc = ent.isTribe
+    const attackSrc = ent.isCompanion
+      ? '/sprites/companion_move.png'
+      : ent.isTribe
       ? '/sprites/tribe_attack.png'
       : '/sprites/villager_attack.png';
     const isAttacking =

@@ -82,6 +82,7 @@ import { DevAnimatorModal, DevSpawnKind } from './DevAnimatorModal';
 import { DiscoveryLogModal } from './DiscoveryLogModal';
 import { GameLauncher } from './GameLauncher';
 import { NoParkSplash } from './NoParkSplash';
+import { PrologueModal } from './PrologueModal';
 import { SquadBattleModal } from './SquadBattleModal';
 import { TouchControls, VirtualInputState } from './TouchControls';
 import { ZooBuildItemId, ZooManagerModal } from './ZooManagerModal';
@@ -201,6 +202,7 @@ export function GameView() {
   const [logOpen, setLogOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const [zooOpen, setZooOpen] = useState(false);
+  const [prologueOpen, setPrologueOpen] = useState(false);
   const [zooCoins, setZooCoins] = useState(50);
   const [zooHappiness, setZooHappiness] = useState(75);
   const [zooExhibits, setZooExhibits] = useState<ZooExhibit[]>([]);
@@ -584,7 +586,7 @@ export function GameView() {
       }
 
       for (const ent of candidates) {
-        if (!ent.alive || ent.tamed || ent.isVillager) continue;
+        if (!ent.alive || ent.tamed || ent.isVillager || ent.isCompanion) continue;
         const d = Math.hypot(
           ent.x - playerRef.current.x,
           ent.y - playerRef.current.y
@@ -816,6 +818,21 @@ export function GameView() {
       showToast(isNew ? `Discovered ${info.name}! ${lore}` : lore);
     } else if (target.type === 'critter' && target.entity) {
       const ent = target.entity;
+      if (ent.isCompanion) {
+        if (modeRef.current === 'survival' && playerRef.current.hp < 100) {
+          playerRef.current.hp = Math.min(100, playerRef.current.hp + 25);
+          setPlayerHp(playerRef.current.hp);
+          sfx.playFeed();
+          showToast(
+            `${ent.name}: "Hold still—let me bandage those wounds." (+25 HP)`
+          );
+        } else {
+          showToast(
+            `${ent.name}: "${ent.villagerLine || 'Stay safe out there—we have 6 Keys to find before he does!'}"`
+          );
+        }
+        return;
+      }
       if (ent.isVillager) {
         showToast(`${ent.villagerRole || 'Villager'}: "${ent.villagerLine || 'Hello, traveler!'}"`);
         return;
@@ -941,9 +958,15 @@ export function GameView() {
 
   useEffect(() => {
     pausedRef.current =
-      inLauncher || menuOpen || logOpen || zooOpen || devOpen || Boolean(activeBattle);
+      inLauncher ||
+      menuOpen ||
+      logOpen ||
+      zooOpen ||
+      prologueOpen ||
+      devOpen ||
+      Boolean(activeBattle);
     inLauncherRef.current = inLauncher;
-  }, [inLauncher, menuOpen, logOpen, zooOpen, devOpen, activeBattle]);
+  }, [inLauncher, menuOpen, logOpen, zooOpen, prologueOpen, devOpen, activeBattle]);
 
   // Zoo Mode: passive visitor coin income every 10s based on exhibits & happiness
   useEffect(() => {
@@ -1012,7 +1035,7 @@ export function GameView() {
       } else if (key === 'b') {
         e.preventDefault();
         handleUseBed();
-      } else if (key === 'z' && modeRef.current === 'zoo') {
+      } else if (key === 'z' && (modeRef.current === 'zoo' || modeRef.current === 'explorer')) {
         e.preventDefault();
         setZooOpen((prev) => !prev);
       } else if (key === '1') {
@@ -1913,7 +1936,7 @@ export function GameView() {
       undefined,
       {},
       chosenMode,
-      100,
+      chosenMode === 'survival' ? 70 : 100,
       0,
       [],
       [],
@@ -1927,6 +1950,50 @@ export function GameView() {
       id,
       name
     );
+    // Prologue Setup: place a warm campfire and Lyra (companion) beside spawn in Survival story mode
+    if (chosenMode === 'survival') {
+      const gen = worldRef.current;
+      if (gen) {
+        const tx = Math.floor(playerRef.current.x);
+        const ty = Math.floor(playerRef.current.y);
+        const campTile = gen.getTile(tx + 1, ty);
+        if (campTile && campTile.biome !== 'ocean') {
+          campTile.prop = null;
+          campTile.solid = false;
+          campTile.structure = 'campfire';
+        }
+        const { cx, cy } = worldToChunk(tx + 1, ty);
+        const ch = gen.getChunk(cx, cy);
+        if (!ch.entities.some((e) => e.id === 'companion:lyra')) {
+          ch.entities.push({
+            id: 'companion:lyra',
+            kind: 'player',
+            name: 'Lyra',
+            x: tx + 1.5,
+            y: ty + 1.2,
+            homeX: tx + 1.5,
+            homeY: ty + 1.2,
+            vx: 0,
+            vy: 0,
+            facing: 'left',
+            state: 'idle',
+            stateTimer: 1.5,
+            alive: true,
+            respawnTimer: 0,
+            hp: 100,
+            maxHp: 100,
+            friendship: 100,
+            tamed: false,
+            attackCooldown: 0,
+            isCompanion: true,
+            villagerRole: 'Partner',
+            villagerLine:
+              'You took a hard fall from that jeep... Rest by the campfire and gather berries & wood!',
+          });
+        }
+      }
+      setPrologueOpen(true);
+    }
     if (isNativeAppPlatform()) {
       mpClientRef.current?.connect(
         roomCodeRef.current,
@@ -2217,6 +2284,17 @@ export function GameView() {
 
       {/* Bottom-Center Game HUD: Hearts, Meat, Squad, Zoo & Wooden Pixel Hotbar */}
       <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-4">
+        {mode === 'explorer' && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setZooOpen(true)}
+              className="rounded-lg border-2 border-emerald-400/50 bg-emerald-600 px-3 py-1 text-xs font-extrabold text-slate-950 shadow-lg hover:bg-emerald-500"
+            >
+              🧱 Creative Build (Z)
+            </button>
+          </div>
+        )}
         {mode === 'zoo' && (
           <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
             <div className="flex items-center gap-2 rounded-lg border-2 border-[#3b200e] bg-[#6e4022]/95 px-3 py-1 text-xs font-extrabold text-amber-100 shadow-lg">
@@ -2754,15 +2832,17 @@ export function GameView() {
         />
       )}
 
-      {/* Zoo Manager Modal */}
+      {/* Zoo Manager / Explorer Creative Builder Modal */}
       <ZooManagerModal
         open={zooOpen}
         onClose={() => setZooOpen(false)}
+        freeBuild={mode === 'explorer'}
         coins={zooCoins}
         happiness={zooHappiness}
         exhibits={zooExhibits}
         onBuildAtPlayer={(item: ZooBuildItemId, cost: number) => {
-          if (zooCoins < cost) return;
+          const effectiveCost = mode === 'explorer' ? 0 : cost;
+          if (effectiveCost > 0 && zooCoins < effectiveCost) return;
           const gen = worldRef.current;
           if (!gen) return;
           const tx = Math.floor(playerRef.current.x);
@@ -2782,7 +2862,9 @@ export function GameView() {
             tile.solid = item === 'cozy_cabin';
             setZooHappiness((h) => Math.min(100, h + (item === 'cozy_cabin' ? 6 : 4)));
           }
-          setZooCoins((c) => c - cost);
+          if (effectiveCost > 0) {
+            setZooCoins((c) => c - effectiveCost);
+          }
           sfx.playTame();
           showToast(`Built ${item.replace('_', ' ')} at (${tx}, ${ty})!`);
         }}
@@ -2808,6 +2890,12 @@ export function GameView() {
             setZooOpen(false);
           }
         }}
+      />
+
+      {/* Prologue Intro Modal */}
+      <PrologueModal
+        open={prologueOpen}
+        onComplete={() => setPrologueOpen(false)}
       />
 
       {/* Discovery Log Modal */}

@@ -39,6 +39,18 @@ function getEntityMeta(ent: WorldEntity) {
       attackDamage: 14,
     };
   }
+  if (ent.isCompanion) {
+    return {
+      speed: 1.4,
+      chaseSpeed: 2.8,
+      canSwim: false,
+      canFly: false,
+      hunts: [] as CritterId[],
+      ambushPredator: false,
+      hostileInSurvival: false,
+      attackDamage: 12,
+    };
+  }
   if (ent.isVillager) {
     const isHunter = ent.villagerRole === 'Hunter';
     return {
