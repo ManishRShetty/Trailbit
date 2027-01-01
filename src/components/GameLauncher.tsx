@@ -3,7 +3,6 @@
 import Image from 'next/image';
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowsClockwise,
   CheckCircle,
   Compass,
   DiceFive,
@@ -11,9 +10,7 @@ import {
   GlobeHemisphereWest,
   MapPin,
   Play,
-  Plus,
   Sword,
-  Trash,
   UsersThree,
   X,
 } from '@phosphor-icons/react';
@@ -28,7 +25,6 @@ import {
 } from '@/game/storage';
 import { DifficultyMode, DlcPack, GameMode, GameSettings, SaveState } from '@/game/types';
 import {
-  APP_VERSION,
   checkForUpdates,
   UpdateCheckResult,
 } from '@/game/updater';
@@ -165,20 +161,26 @@ export function GameLauncher({
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_center,rgba(18,11,5,0.35)_0%,rgba(10,6,3,0.82)_100%)]" />
 
       <div className="relative z-10 my-4 w-full max-w-2xl">
-        {/* Clean Big Logo Header + Top-Right Icon-Only Update Button */}
-        <div className="relative mb-4 flex flex-col items-center justify-center pt-1">
+        {/* Clean Big Logo Header + Wooden Sub-Banner + Top-Right Refresh Icon */}
+        <div className="relative mb-3 flex flex-col items-center justify-center pt-1">
           <Image
             src="/trailbitlogo.png"
             alt="Trailbit"
-            width={180}
-            height={110}
+            width={200}
+            height={115}
             unoptimized
             priority
-            className="h-auto w-44 drop-shadow-[0_10px_24px_rgba(0,0,0,0.75)] sm:w-52"
+            className="h-auto w-48 drop-shadow-[0_10px_24px_rgba(0,0,0,0.8)] sm:w-56"
           />
-          <p className="mt-1 text-[11px] font-bold tracking-wide text-amber-200/85 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-            v{APP_VERSION} • by No Park
-          </p>
+          <div className="relative mt-0.5 flex h-7 w-44 items-center justify-center">
+            <Image
+              src="/ui/launcher/sub_banner.png"
+              alt="v0.1.0 by No Park"
+              fill
+              unoptimized
+              className="pointer-events-none object-contain drop-shadow"
+            />
+          </div>
 
           <button
             type="button"
@@ -186,18 +188,29 @@ export function GameLauncher({
             disabled={checkingUpdate}
             title="Check for Updates"
             aria-label="Check for Updates"
-            className="absolute top-1 right-1 flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#3b200e] bg-[#2a170b]/90 text-amber-200 shadow-lg transition hover:bg-[#3b200e] hover:text-amber-100 disabled:opacity-50"
+            className="absolute top-1 right-1 flex h-11 w-11 items-center justify-center transition hover:scale-105 disabled:opacity-50"
           >
-            <ArrowsClockwise
-              size={18}
-              weight="bold"
-              className={checkingUpdate ? 'animate-spin' : ''}
+            <Image
+              src="/ui/launcher/btn_refresh.png"
+              alt="Check Updates"
+              width={44}
+              height={44}
+              unoptimized
+              className={`drop-shadow-lg ${checkingUpdate ? 'animate-spin' : ''}`}
             />
           </button>
         </div>
 
-        {/* Carved Oak-Wood Main Container (Fixed height so tabs never jump) */}
-        <div className="flex h-[min(500px,calc(100dvh-210px))] flex-col rounded-3xl border-4 border-[#3b200e] bg-[#4a2b14]/92 p-5 shadow-[0_22px_55px_rgba(0,0,0,0.75)] ring-1 ring-[#c28546]/35 backdrop-blur-sm sm:p-6">
+        {/* Carved Oak-Wood Main Container with Rope & Vine Board Frame */}
+        <div className="relative flex h-[min(510px,calc(100dvh-215px))] flex-col overflow-hidden rounded-3xl p-6 shadow-[0_24px_60px_rgba(0,0,0,0.8)] sm:p-7">
+          <Image
+            src="/ui/launcher/board_frame.png"
+            alt="Board Frame"
+            fill
+            unoptimized
+            className="pointer-events-none object-fill"
+          />
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
           {/* Update Banner */}
           {updateInfo?.hasUpdate && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400/50 bg-[#2a170b]/90 p-3.5">
@@ -230,27 +243,39 @@ export function GameLauncher({
           )}
 
           {/* Wooden Plank Navigation Tabs */}
-          <div className="mb-4 flex gap-2 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/90 p-1.5">
+          <div className="mb-3.5 grid grid-cols-2 gap-2.5">
             {(
               [
                 { id: 'worlds', label: 'Worlds', Icon: GlobeHemisphereWest },
                 { id: 'multiplayer', label: 'Join Friend', Icon: UsersThree },
               ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
-                  tab === id
-                    ? 'border border-[#e3a857]/40 bg-[#7c4824] text-amber-100 shadow-inner'
-                    : 'text-amber-200/70 hover:bg-[#3b200e]/70 hover:text-amber-100'
-                }`}
-              >
-                <Icon size={15} weight="duotone" />
-                <span>{label}</span>
-              </button>
-            ))}
+            ).map(({ id, label, Icon }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  className={`relative flex h-10 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition ${
+                    active
+                      ? 'text-amber-50 brightness-115 drop-shadow-[0_0_8px_rgba(245,158,11,0.45)]'
+                      : 'text-amber-200/75 opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <Image
+                    src="/ui/launcher/tab_empty.png"
+                    alt={label}
+                    fill
+                    unoptimized
+                    className="pointer-events-none object-fill"
+                  />
+                  <Icon size={15} weight="duotone" className="relative z-10" />
+                  <span className="relative z-10 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Scrollable Tab Content Area */}
@@ -258,7 +283,7 @@ export function GameLauncher({
           {/* Tab 1: Worlds */}
           {tab === 'worlds' && (
             <div className="flex flex-col gap-4">
-              {/* Single Create New World Trigger Button */}
+              {/* Single Rope-and-Vine Create New World Button */}
               <button
                 type="button"
                 onClick={() => {
@@ -268,10 +293,16 @@ export function GameLauncher({
                   setShowCoords(settings.showCoordinates !== false);
                   setCreateOpen(true);
                 }}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-emerald-800 bg-emerald-600 px-5 py-3 text-sm font-extrabold text-white shadow transition hover:bg-emerald-500 active:translate-y-0.5 active:border-b-0"
+                aria-label="Create New World"
+                className="relative mx-auto flex h-12 w-full items-center justify-center transition hover:brightness-110 active:scale-[0.99]"
               >
-                <Plus size={18} weight="bold" />
-                <span>Create New World</span>
+                <Image
+                  src="/ui/launcher/btn_create.png"
+                  alt="Create New World"
+                  fill
+                  unoptimized
+                  className="pointer-events-none object-contain drop-shadow-lg"
+                />
               </button>
 
               {/* Saved Worlds */}
@@ -288,61 +319,97 @@ export function GameLauncher({
                     {worlds.map((w) => (
                       <div
                         key={w.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/90 px-4 py-3"
+                        className="relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-xl px-4 py-3 shadow-md"
                       >
-                        <div>
+                        <Image
+                          src="/ui/launcher/world_row.png"
+                          alt="World Plank"
+                          fill
+                          unoptimized
+                          className="pointer-events-none object-fill"
+                        />
+                        <div className="relative z-10">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-extrabold text-amber-100">
+                            <span className="text-sm font-extrabold text-amber-100 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                               {w.worldName}
                             </span>
                             <span
                               className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
                                 w.mode === 'survival'
-                                  ? 'bg-rose-500/20 text-rose-300'
-                                  : 'bg-emerald-500/20 text-emerald-300'
-                              }`}
-                            >
-                              {w.mode}
-                            </span>
-                            {w.mode === 'survival' && w.difficulty && (
-                              <span
-                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${
-                                  w.difficulty === 'hardcore'
-                                    ? 'bg-red-600/30 text-red-200'
+                                  ? 'bg-rose-900/80 text-rose-200'
+                                  : 'bg-emerald-900/80 text-emerald-200'
+                                  }`}
+                              >
+                                {w.mode}
+                              </span>
+                              {w.mode === 'survival' && w.difficulty && (
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold uppercase ${w.difficulty === 'hardcore'
+                                    ? 'bg-red-800/85 text-red-100'
                                     : w.difficulty === 'hard'
-                                    ? 'bg-orange-500/25 text-orange-200'
+                                    ? 'bg-orange-800/85 text-orange-100'
                                     : w.difficulty === 'easy'
-                                    ? 'bg-teal-500/25 text-teal-200'
-                                    : 'bg-amber-500/20 text-amber-200'
+                                    ? 'bg-teal-800/85 text-teal-100'
+                                    : 'bg-amber-900/85 text-amber-200'
                                 }`}
                               >
                                 {w.difficulty}
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex gap-3 font-mono text-[11px] text-amber-200/65">
+                          <div className="mt-0.5 flex items-center gap-3 font-mono text-[11px] text-amber-200/80">
                             <span>Seed: {w.seed}</span>
-                            <span>Keys: {w.collectedKeys.length}/6</span>
-                            <span>Squad: {w.tamedCompanions.length}/6</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Image
+                                src="/ui/launcher/icon_key.png"
+                                alt="Keys"
+                                width={13}
+                                height={13}
+                                unoptimized
+                              />
+                              {w.collectedKeys.length}/6
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Image
+                                src="/ui/launcher/icon_squad.png"
+                                alt="Squad"
+                                width={14}
+                                height={12}
+                                unoptimized
+                              />
+                              {w.tamedCompanions.length}/6
+                            </span>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="relative z-10 flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => onDeleteWorld(w.id)}
-                            className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-950/70 px-2.5 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-900"
+                            aria-label="Delete World"
+                            className="relative h-8 w-20 transition hover:brightness-110"
                           >
-                            <Trash size={13} weight="duotone" />
-                            <span>Delete</span>
+                            <Image
+                              src="/ui/launcher/btn_delete.png"
+                              alt="Delete"
+                              fill
+                              unoptimized
+                              className="object-contain"
+                            />
                           </button>
                           <button
                             type="button"
                             onClick={() => onPlayWorld(w)}
-                            className="inline-flex items-center gap-1 rounded-xl border-b-3 border-amber-700 bg-amber-500 px-4 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                            aria-label="Play World"
+                            className="relative h-9 w-22 transition hover:brightness-110"
                           >
-                            <span>Play</span>
-                            <Play size={12} weight="fill" />
+                            <Image
+                              src="/ui/launcher/btn_play.png"
+                              alt="Play"
+                              fill
+                              unoptimized
+                              className="object-contain"
+                            />
                           </button>
                         </div>
                       </div>
@@ -350,95 +417,102 @@ export function GameLauncher({
                   </div>
                 )}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Tab 2: Join Friend Multiplayer */}
-          {tab === 'multiplayer' && !isNativeApp && (
-            <div className="rounded-2xl border-2 border-amber-400/30 bg-[#2a170b]/90 p-5 text-center">
-              <div className="text-sm font-extrabold text-amber-300">
-                Desktop &amp; Mobile App Exclusive
+            {/* Tab 2: Join Friend Multiplayer */}
+            {tab === 'multiplayer' && !isNativeApp && (
+              <div className="rounded-2xl border-2 border-amber-400/30 bg-[#2a170b]/90 p-5 text-center">
+                <div className="text-sm font-extrabold text-amber-300">
+                  Desktop &amp; Mobile App Exclusive
+                </div>
+                <p className="mt-1.5 text-xs text-amber-100/80">
+                  Live Multiplayer, Global Chat, and Friend Squad Battles are available in the{' '}
+                  <strong>Trailbit Desktop (.exe)</strong> and{' '}
+                  <strong>Mobile (.apk)</strong> apps. The web version runs in Single-Player mode.
+                </p>
               </div>
-              <p className="mt-1.5 text-xs text-amber-100/80">
-                Live Multiplayer, Global Chat, and Friend Squad Battles are available in the{' '}
-                <strong>Trailbit Desktop (.exe)</strong> and{' '}
-                <strong>Mobile (.apk)</strong> apps. The web version runs in Single-Player mode.
-              </p>
-            </div>
-          )}
+            )}
 
-          {tab === 'multiplayer' && isNativeApp && (
-            <form
-              onSubmit={handleJoinMpSubmit}
-              className="flex flex-col gap-3 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/85 p-4"
-            >
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-                Connect to a Friend&apos;s World
-              </h2>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <input
-                  type="text"
-                  value={mpName}
-                  onChange={(e) => setMpName(e.target.value)}
-                  placeholder="Username..."
-                  className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
-                />
-                <input
-                  type="text"
-                  value={mpRoom}
-                  onChange={(e) => setMpRoom(e.target.value)}
-                  placeholder="Room code..."
-                  className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={mpSeed}
-                  onChange={(e) =>
-                    setMpSeed(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))
-                  }
-                  placeholder="Numeric seed..."
-                  className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label className="text-[11px] font-bold text-amber-200">
-                  LAN Host IP / Server URL (same Wi-Fi)
-                </label>
-                <input
-                  type="text"
-                  value={lanHost}
-                  onChange={(e) => setLanHost(e.target.value)}
-                  placeholder="e.g. 192.168.1.15 (blank = localhost)"
-                  className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-emerald-400"
-                />
-                <span className="text-[10px] text-amber-200/60">
-                  Host PC runs <code className="text-emerald-300">node server/ws-server.mjs</code> — friends on the same Wi-Fi enter that PC&apos;s IPv4 address.
-                </span>
-              </div>
-              <button
-                type="submit"
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+            {tab === 'multiplayer' && isNativeApp && (
+              <form
+                onSubmit={handleJoinMpSubmit}
+                className="flex flex-col gap-3 rounded-2xl border-2 border-[#3b200e] bg-[#2a170b]/85 p-4"
               >
-                <span>Join Room &amp; Play</span>
-                <Play size={13} weight="fill" />
-              </button>
-            </form>
-          )}
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                  Connect to a Friend&apos;s World
+                </h2>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={mpName}
+                    onChange={(e) => setMpName(e.target.value)}
+                    placeholder="Username..."
+                    className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="text"
+                    value={mpRoom}
+                    onChange={(e) => setMpRoom(e.target.value)}
+                    placeholder="Room code..."
+                    className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={mpSeed}
+                    onChange={(e) =>
+                      setMpSeed(e.target.value.replace(/[^0-9]/g, '').slice(0, 12))
+                    }
+                    placeholder="Numeric seed..."
+                    className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-bold text-amber-200">
+                    LAN Host IP / Server URL (same Wi-Fi)
+                  </label>
+                  <input
+                    type="text"
+                    value={lanHost}
+                    onChange={(e) => setLanHost(e.target.value)}
+                    placeholder="e.g. 192.168.1.15 (blank = localhost)"
+                    className="rounded-xl border border-[#6e4022] bg-[#1a0e06] px-3 py-2 font-mono text-xs text-amber-50 placeholder-amber-200/40 outline-none focus:border-emerald-400"
+                  />
+                  <span className="text-[10px] text-amber-200/60">
+                    Host PC runs <code className="text-emerald-300">node server/ws-server.mjs</code> — friends on the same Wi-Fi enter that PC&apos;s IPv4 address.
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border-b-4 border-emerald-800 bg-emerald-600 py-2.5 text-xs font-extrabold text-white hover:bg-emerald-500"
+                >
+                  <span>Join Room &amp; Play</span>
+                  <Play size={13} weight="fill" />
+                </button>
+              </form>
+            )}
 
+          </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom-Right Icon-Only Settings Button */}
+      {/* Bottom-Right Leafy Wooden Settings Icon Button */}
       <button
         type="button"
         onClick={() => setSettingsOpen(true)}
         title="Settings"
         aria-label="Settings"
-        className="fixed right-5 bottom-5 z-20 flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[#3b200e] bg-[#4a2b14]/95 text-amber-200 shadow-xl ring-1 ring-[#c28546]/35 transition hover:bg-[#5e371a] hover:text-amber-100"
+        className="fixed right-5 bottom-5 z-20 flex h-12 w-12 items-center justify-center transition hover:scale-105"
       >
-        <GearSix size={22} weight="duotone" />
+        <Image
+          src="/ui/launcher/btn_settings.png"
+          alt="Settings"
+          width={48}
+          height={48}
+          unoptimized
+          className="drop-shadow-xl"
+        />
       </button>
 
       {/* Settings Modal */}
@@ -482,11 +556,10 @@ export function GameLauncher({
                       onClick={() =>
                         onUpdateSettings({ ...settings, cameraTilePx: opt.px })
                       }
-                      className={`rounded-lg border px-2.5 py-1.5 font-bold ${
-                        settings.cameraTilePx === opt.px
-                          ? 'border-amber-400/50 bg-[#7c4824] text-amber-100'
-                          : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
-                      }`}
+                      className={`rounded-lg border px-2.5 py-1.5 font-bold ${settings.cameraTilePx === opt.px
+                        ? 'border-amber-400/50 bg-[#7c4824] text-amber-100'
+                        : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -509,11 +582,10 @@ export function GameLauncher({
                       onClick={() =>
                         onUpdateSettings({ ...settings, defaultMode: m })
                       }
-                      className={`rounded-lg border px-2.5 py-1.5 font-bold capitalize ${
-                        settings.defaultMode === m
-                          ? 'border-amber-400/50 bg-[#7c4824] text-amber-100'
-                          : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
-                      }`}
+                      className={`rounded-lg border px-2.5 py-1.5 font-bold capitalize ${settings.defaultMode === m
+                        ? 'border-amber-400/50 bg-[#7c4824] text-amber-100'
+                        : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                        }`}
                     >
                       {m}
                     </button>
@@ -644,11 +716,10 @@ export function GameLauncher({
                           setDlcPacks(next);
                           getStorageBreakdown().then(setStorageInfo);
                         }}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                          dlc.installed
-                            ? 'bg-rose-950 text-rose-200 hover:bg-rose-900'
-                            : 'bg-emerald-700 text-white hover:bg-emerald-600'
-                        }`}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${dlc.installed
+                          ? 'bg-rose-950 text-rose-200 hover:bg-rose-900'
+                          : 'bg-emerald-700 text-white hover:bg-emerald-600'
+                          }`}
                       >
                         {dlc.installed ? 'Remove' : 'Install'}
                       </button>
@@ -747,13 +818,12 @@ export function GameLauncher({
                       key={m}
                       type="button"
                       onClick={() => setNewMode(m)}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold capitalize transition ${
-                        newMode === m
-                          ? m === 'survival'
-                            ? 'border-rose-400/50 bg-rose-700 text-white shadow'
-                            : 'border-emerald-400/50 bg-emerald-700 text-white shadow'
-                          : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
-                      }`}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold capitalize transition ${newMode === m
+                        ? m === 'survival'
+                          ? 'border-rose-400/50 bg-rose-700 text-white shadow'
+                          : 'border-emerald-400/50 bg-emerald-700 text-white shadow'
+                        : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                        }`}
                     >
                       {m === 'survival' ? (
                         <Sword size={14} weight="duotone" />
@@ -784,17 +854,16 @@ export function GameLauncher({
                         key={d.id}
                         type="button"
                         onClick={() => setNewDifficulty(d.id)}
-                        className={`rounded-xl border px-2 py-2 text-[11px] font-extrabold transition ${
-                          newDifficulty === d.id
-                            ? d.id === 'hardcore'
-                              ? 'border-red-400/70 bg-red-700 text-white shadow'
-                              : d.id === 'hard'
+                        className={`rounded-xl border px-2 py-2 text-[11px] font-extrabold transition ${newDifficulty === d.id
+                          ? d.id === 'hardcore'
+                            ? 'border-red-400/70 bg-red-700 text-white shadow'
+                            : d.id === 'hard'
                               ? 'border-orange-400/60 bg-orange-700 text-white shadow'
                               : d.id === 'easy'
-                              ? 'border-teal-400/60 bg-teal-700 text-white shadow'
-                              : 'border-amber-400/60 bg-[#7c4824] text-amber-100 shadow'
-                            : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
-                        }`}
+                                ? 'border-teal-400/60 bg-teal-700 text-white shadow'
+                                : 'border-amber-400/60 bg-[#7c4824] text-amber-100 shadow'
+                          : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/70 hover:bg-[#3b200e]'
+                          }`}
                       >
                         {d.label}
                       </button>
@@ -823,11 +892,10 @@ export function GameLauncher({
                 <button
                   type="button"
                   onClick={() => setShowCoords((v) => !v)}
-                  className={`rounded-lg border px-3 py-1 text-xs font-bold ${
-                    showCoords
-                      ? 'border-emerald-400/50 bg-emerald-700 text-white'
-                      : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/60'
-                  }`}
+                  className={`rounded-lg border px-3 py-1 text-xs font-bold ${showCoords
+                    ? 'border-emerald-400/50 bg-emerald-700 text-white'
+                    : 'border-[#6e4022] bg-[#1a0e06] text-amber-200/60'
+                    }`}
                 >
                   {showCoords ? 'On' : 'Off'}
                 </button>
